@@ -1,0 +1,244 @@
+﻿ResQnect — API, Tools and Resource Integration Plan
+
+1. Current status and objective
+
+Supabase setup and Python package installation are reported complete.
+The frontend is being developed separately by a teammate. Build a
+working backend that connects disaster data, relief requests, inventory,
+optimization and routing to the existing frontend. Preserve the existing
+stack and inspect the repository and database schema before making
+changes.
+
+2. Core tools and resources
+
+  ------------------------------------------------------------------------
+  Resource           Purpose           Credentials       Priority
+  ------------------ ----------------- ----------------- -----------------
+  Google OR-Tools    Resource          None; local       P0
+                     allocation,       Python library    
+                     fairness,                           
+                     capacity                            
+                     constraints,                        
+                     vehicle routing                     
+
+  FastAPI + Uvicorn  Backend REST API  None              P0
+
+  Supabase /         Requests,         Project URL and   P0
+  PostgreSQL         inventory,        appropriate       
+                     shelters,         server            
+                     allocations,      credentials       
+                     dispatch status                     
+
+  Supabase Realtime  Live status       Supabase          P1
+                     updates           authentication    
+                                       and RLS           
+
+  Leaflet +          Interactive       No key for        P0
+  OpenStreetMap      disaster map      standard OSM      
+                                       tiles; usage      
+                                       policy applies    
+
+  OpenRouteService   Road distances,   API key           P0
+                     travel times and                    
+                     route geometry                      
+
+  Open-Meteo         Weather, rainfall No key for        P1
+                     and forecasts     eligible free     
+                                       non-commercial    
+                                       usage             
+
+  USGS Earthquake    Earthquake event  None for public   P1
+  feeds              data              feeds             
+
+  NASA FIRMS         Active fire and   MAP_KEY           P2
+                     thermal anomaly                     
+                     data                                
+
+  HDX                Humanitarian      Usually none for  P2
+                     datasets and      public downloads  
+                     administrative                      
+                     boundaries                          
+
+  WorldPop           Population        Usually none for  P2
+                     estimates for     public datasets   
+                     vulnerability                       
+                     analysis                            
+
+  Copernicus EMS     Published         Depends on        P2
+                     disaster extent   product/service   
+                     and mapping                         
+                     products                            
+
+  ISRO Bhuvan        Indian geospatial Depends on        P2
+                     and disaster      service           
+                     mapping resources                   
+  ------------------------------------------------------------------------
+
+P0 = core demo; P1 = important enhancement; P2 = optional enrichment.
+Google Maps is optional, not necessary if Leaflet and OpenRouteService
+are used.
+
+3. Official resources and integration details
+
+-   Google OR-Tools: https://developers.google.com/optimization —
+    install with python -m pip install ortools. Use CP-SAT or
+    linear/integer programming for allocations and RoutingModel for
+    vehicle routing. No Google Cloud account required.
+-   FastAPI: https://fastapi.tiangolo.com/ — expose validated REST
+    endpoints; interactive documentation at /docs.
+-   Supabase: https://supabase.com/docs — reuse existing tables,
+    authentication and policies; enable Realtime only for required
+    tables.
+-   Leaflet: https://leafletjs.com/ — markers, layers, popups and route
+    polylines. OSM tile policy:
+    https://operations.osmfoundation.org/policies/tiles/ — retain
+    attribution and respect usage limits.
+-   OpenRouteService: https://openrouteservice.org/ and
+    https://openrouteservice.org/dev/ — create an account and obtain a
+    key; use directions and matrix services. Routes do not automatically
+    establish that roads are safe during disasters.
+-   Open-Meteo: https://open-meteo.com/en/docs — GET
+    https://api.open-meteo.com/v1/forecast with latitude, longitude and
+    required weather variables.
+-   USGS: https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php
+    — public GeoJSON earthquake feeds; filter by region and time.
+-   NASA FIRMS: https://firms.modaps.eosdis.nasa.gov/api/ — request
+    MAP_KEY and use regional active-fire data; hotspots are not
+    confirmed damage reports.
+-   HDX: https://data.humdata.org/ — select relevant regional datasets,
+    record dates and licences; import rather than assuming live
+    coverage.
+-   WorldPop: https://www.worldpop.org/ — obtain regional population
+    estimates; preserve resolution and reference year.
+-   Copernicus EMS: https://emergency.copernicus.eu/ — use available
+    event-specific mapping products; do not assume every event has
+    coverage.
+-   ISRO Bhuvan: https://bhuvan.nrsc.gov.in/ — investigate available
+    layers and authorized access before integration; do not scrape
+    restricted services.
+
+4. Python dependencies
+
+python -m pip install ortools fastapi uvicorn supabase python-dotenv
+httpx pandas numpy
+
+Verify imports and use the existing project’s virtual environment and
+dependency file. Python 3.14 compatibility must be verified; use a
+supported separate Python environment if needed.
+
+5. Environment variables (example names)
+
+SUPABASE_URL= SUPABASE_SERVICE_ROLE_KEY= OPENROUTESERVICE_API_KEY=
+NASA_FIRMS_MAP_KEY= FRONTEND_ORIGIN=
+
+Keep secrets in backend environment variables or .env (gitignored).
+Commit only .env.example with blank values. Never expose service-role
+keys or private provider keys to the frontend. Use the project’s
+existing naming conventions, least privilege, authentication and
+row-level security. A service-role key bypasses RLS; protect server
+endpoints accordingly.
+
+6. Optimization engine requirements
+
+-   Read verified relief requests, priority, resource type, quantities,
+    stock locations, available vehicles, capacities and confirmed
+    accessibility constraints.
+-   Prevent allocations exceeding inventory, demand or vehicle capacity.
+    Use integer quantities in consistent units.
+-   Optimize unmet urgent demand, minimum coverage/fairness and travel
+    cost using documented weights or staged objectives. Do not silently
+    invent priority rules.
+-   Return allocation quantities, unmet demand, assigned source, solver
+    status and objective metrics. Handle infeasible and time-limited
+    solutions.
+-   Use road-distance matrix for routing where available. Exclude
+    confirmed blocked roads where supported; otherwise flag routes as
+    unverified. Never present a straight-line fallback as a verified
+    road route.
+-   Preview results before committing. Authorized approval should
+    atomically reserve stock and prevent duplicate allocations or
+    negative inventory.
+
+7. Proposed backend endpoints (adapt to existing contracts)
+
+GET /health — service health GET /disasters — normalized external events
+GET /weather — location-specific weather GET /requests — authorized
+relief requests GET /inventory — authorized stock POST /allocate —
+optimization preview POST /allocations/approve — authorized
+transactional approval POST /routes — routing and distance calculation
+GET /allocations — allocation and dispatch status
+
+Use validated inputs, authentication, role checks, appropriate CORS,
+request timeouts, caching, retries with backoff and clear errors. Store
+source, event time, fetched time and freshness for external data. Label
+stale, unavailable and demo data explicitly.
+
+8. Frontend integration
+
+-   Keep the existing UI and coordinate API response contracts with the
+    frontend teammate.
+-   Show disaster markers, shelters, supply hubs, requests and routes on
+    the map.
+-   Display weather, data freshness, demand versus supply, priority,
+    allocated and unmet quantities.
+-   Connect the optimization button to the preview endpoint; show solver
+    status and approval controls.
+-   Update dispatch status via Supabase Realtime or existing polling.
+-   Provide loading, empty, error and offline states. Do not silently
+    substitute fabricated live data.
+
+9. Implementation order
+
+[ ] Inspect repository, existing API contracts and Supabase schema;
+verify package imports. [ ] Configure backend environment variables and
+test authenticated database access. [ ] Build and test OR-Tools
+allocation using small fixtures, then real database records. [ ]
+Implement preview and transactional approval endpoints. [ ] Integrate
+OpenRouteService matrix/directions and Leaflet route display. [ ]
+Integrate Open-Meteo and USGS public feeds. [ ] Add NASA FIRMS if key is
+available; import HDX/WorldPop and relevant mapping layers if time
+permits. [ ] Connect frontend to backend and configure
+authentication/CORS. [ ] Test end-to-end, including shortages, blocked
+routes, duplicate approval, unauthorized access and API failures. [ ]
+Document setup, credentials, limitations and demo procedure; commit code
+without secrets.
+
+10. Acceptance criteria
+
+A relief request and inventory record can be read from Supabase;
+OR-Tools produces a feasible allocation with unmet demand; an authorized
+user approves it without overselling stock; a route is displayed with
+source and safety limitations; external data shows provenance and
+freshness; frontend reflects status changes. Human coordinators retain
+final dispatch authority.
+
+11. Scope and limitations
+
+This is an implementation handoff based on our conversation, not an
+audit of the actual repository, database or original presentation.
+Endpoint names, schema fields and priority weights are proposed, not
+confirmed. Provider availability, current quotas, terms, credentials and
+package compatibility have not been independently verified. External
+APIs are not yet confirmed integrated. Prioritize P0 features for the
+hackathon and avoid claiming optional sources are working until tested.
+
+12. Repository progress review — 12 December 2026
+
+Review scope: local repository at commit bf0c41d; working tree clean when inspected. This is a source review, not a live deployment, database, credential, dependency or end-to-end verification.
+
+Implemented in repository:
+- FastAPI app includes health, requirements, inventory, shipments, transfers, allocation, redistribution and demo-reset routes. Backend authentication and role checks are present.
+- Supabase client configuration and SQL schema/seed are present. The schema defines requirements, inventory, shipments, transfers and audit logs, and configures Realtime publication. Deployment and actual database policies/state have not been verified.
+- OR-Tools CP-SAT allocation exists with read-only allocation and redistribution recommendations, coverage and priority information. Distance uses straight-line calculation, not verified road routing. Backend tests for API and allocation exist; they were not run in this review.
+- React frontend includes dashboard, map, allocation, shipments, village, NGO, analytics and alerts pages. Its current data hook uses a standalone demo store, with demo personas and local session selection; it is not connected to the backend or live Supabase. Demo allocation uses its own greedy algorithm, not the backend solver.
+- Shipment and transfer endpoints and database routines exist; verify their transactional and authorization behavior against a real deployed database before treating approval as complete.
+
+Outstanding priorities:
+[ ] Verify installed dependencies, environment configuration, deployed Supabase schema, authentication, RLS and database access. Existing backend uses SUPABASE_SECRET_KEY; inspect config.py for supported settings before configuring secrets.
+[ ] Connect frontend authentication and data/actions to backend or authorized Supabase contracts; replace or clearly separate demo mode. Test live updates and error states.
+[ ] Validate solver behavior and surface unmet demand, solver status and limitations; add vehicle capacity and routing constraints where required.
+[ ] Verify transactional shipment/transfer reservation and duplicate prevention under concurrent requests; define how allocation recommendations become authorized reservations.
+[ ] Integrate OpenRouteService matrix/directions and label routes and road safety accurately. Integrate weather and earthquake feeds with provenance and freshness; optional sources remain future work.
+[ ] Run backend tests and frontend build, then perform authenticated end-to-end tests including shortages, access control, concurrent approvals and provider failures. Document setup and demo procedure.
+
+The earlier implementation checklist and acceptance criteria remain targets, not evidence of completion. The repository alone does not establish that Supabase setup, external feeds, road routing or end-to-end operation work in the deployed environment.

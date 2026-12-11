@@ -9,6 +9,7 @@ import {
   useScrollProgressVar,
 } from '../hooks/useScrollAnimation';
 import { DEMO_PERSONAS } from '../lib/demoStore';
+import { isDemoMode } from '../lib/supabase';
 import { ErrorAlert } from '../components/ui/ErrorAlert';
 
 interface PillarData {
@@ -127,10 +128,12 @@ function PillarCard({ pillar }: { pillar: PillarData }) {
 }
 
 export function LoginPage() {
-  const { profile, signIn, signInPersona } = useAuth();
+  const { profile, authError, isLiveMode, signIn, signInPersona } = useAuth();
   const { dateLabel, timeLabel } = useLiveClock();
   const [email, setEmail] = useState('gov@resqnect.demo');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [personaBusy, setPersonaBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -157,15 +160,33 @@ export function LoginPage() {
       requestAnimationFrame(() => errorRef.current?.focus());
       return;
     }
+    if (isLiveMode && !password) {
+      setError('Enter your operator password.');
+      requestAnimationFrame(() => errorRef.current?.focus());
+      return;
+    }
 
     setSubmitting(true);
     try {
-      await signIn(email);
+      await signIn(email, password);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
       requestAnimationFrame(() => errorRef.current?.focus());
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePersonaClick(personaEmail: string) {
+    setError(null);
+    setPersonaBusy(personaEmail);
+    try {
+      await signInPersona(personaEmail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in with demo persona.');
+      requestAnimationFrame(() => errorRef.current?.focus());
+    } finally {
+      setPersonaBusy(null);
     }
   }
 
@@ -304,7 +325,7 @@ export function LoginPage() {
                   <ArrowRight className="arrow-shift h-3.5 w-3.5" aria-hidden="true" />
                 </a>
                 <span className="bg-[#AEE76E] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#1C231A]">
-                  Demo Ready
+                  {isLiveMode ? 'Live Sync' : 'Demo Ready'}
                 </span>
               </div>
 
@@ -564,28 +585,42 @@ export function LoginPage() {
         <div className="mx-auto max-w-[1440px]">
           <div data-reveal="" className="mb-12 text-center">
             <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#5C635A]">
-              Standalone Demo Mode — Select a Persona or Sign In
+              {isLiveMode
+                ? isDemoMode
+                  ? 'Live Supabase Auth — Sign In or Select a Demo Persona'
+                  : 'Live Supabase Auth — Verified Operator Access'
+                : 'Standalone Demo Mode — Select a Persona or Sign In'}
             </p>
             <h2 className="mt-3 font-display text-[clamp(34px,4.5vw,68px)] font-medium uppercase leading-[0.92] text-[#141310]">
               Operator Command Access
             </h2>
           </div>
 
-          <div className="grid border border-[#1C231A]/20 lg:grid-cols-12">
+          <div
+            className={`grid border border-[#1C231A]/20 ${
+              isDemoMode ? 'lg:grid-cols-12' : 'mx-auto max-w-xl'
+            }`}
+          >
             {/* Left: Sign-in form */}
             <div
               data-reveal=""
-              className="border-b border-[#1C231A]/20 bg-white p-6 sm:p-10 lg:col-span-5 lg:border-b-0 lg:border-r"
+              className={`bg-white p-6 sm:p-10 ${
+                isDemoMode
+                  ? 'border-b border-[#1C231A]/20 lg:col-span-5 lg:border-b-0 lg:border-r'
+                  : ''
+              }`}
             >
               <h3 className="font-display text-2xl font-medium uppercase text-[#141310]">
                 Operator Sign In
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[#5C635A]">
-                Running on local in-memory seed data. Enter a *.demo email or pick an operator row.
+                {isLiveMode
+                  ? 'Sign in with your verified ResQnect operator credentials.'
+                  : 'Running on local in-memory seed data. Enter a *.demo email or pick an operator row.'}
               </p>
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
-                <ErrorAlert ref={errorRef} title="Sign-in issue" message={error} />
+                <ErrorAlert ref={errorRef} title="Sign-in issue" message={error ?? authError} />
 
                 <div>
                   <label
@@ -605,9 +640,29 @@ export function LoginPage() {
                   />
                 </div>
 
+                {isLiveMode && (
+                  <div>
+                    <label
+                      htmlFor="login-password"
+                      className="block text-[11px] font-medium uppercase tracking-[0.12em] text-[#1C231A]"
+                    >
+                      Password
+                    </label>
+                    <input
+                      id="login-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter operator password"
+                      className="mt-2 w-full border border-[#1C231A]/30 bg-white px-3.5 py-2.5 text-sm text-[#1C231A] placeholder:text-[#5C635A]/60 focus:border-[#1C231A] focus:outline-none"
+                    />
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || personaBusy !== null}
                   className="group flex w-full items-center justify-between bg-[#AEE76E] px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#1C231A] transition-colors hover:bg-[#1C231A] hover:text-white disabled:opacity-60"
                 >
                   <span>{submitting ? 'Signing in…' : 'Enter Command Session'}</span>
@@ -617,43 +672,46 @@ export function LoginPage() {
             </div>
 
             {/* Right: Varsity Portfolio-style hover rows for preview personas */}
-            <div data-reveal="" className="reveal-delay-2 bg-white lg:col-span-7">
-              <div className="flex items-center justify-between border-b border-[#1C231A]/20 bg-[#EBECDA]/45 px-6 py-4">
-                <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#1C231A]">
-                  One-click operator personas
-                </span>
-                <span className="font-mono text-[11px] text-[#5C635A]">06 ROLES</span>
-              </div>
+            {isDemoMode && (
+              <div data-reveal="" className="reveal-delay-2 bg-white lg:col-span-7">
+                <div className="flex items-center justify-between border-b border-[#1C231A]/20 bg-[#EBECDA]/45 px-6 py-4">
+                  <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#1C231A]">
+                    One-click operator personas
+                  </span>
+                  <span className="font-mono text-[11px] text-[#5C635A]">06 ROLES</span>
+                </div>
 
-              <div className="divide-y divide-[#1C231A]/15">
-                {DEMO_PERSONAS.slice(0, 6).map((p, idx) => (
-                  <button
-                    key={p.email}
-                    type="button"
-                    onClick={() => signInPersona(p.email)}
-                    className={`group flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors ${
-                      PERSONA_HOVER_CLASSES[idx % PERSONA_HOVER_CLASSES.length]
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <span className="block text-sm font-semibold uppercase tracking-[0.06em]">
-                        {p.profile.full_name}
-                      </span>
-                      <span className="mt-0.5 block font-mono text-[11px] opacity-75">
-                        {p.email}
-                      </span>
-                    </div>
+                <div className="divide-y divide-[#1C231A]/15">
+                  {DEMO_PERSONAS.slice(0, 6).map((p, idx) => (
+                    <button
+                      key={p.email}
+                      type="button"
+                      disabled={submitting || personaBusy !== null}
+                      onClick={() => void handlePersonaClick(p.email)}
+                      className={`group flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors disabled:opacity-60 ${
+                        PERSONA_HOVER_CLASSES[idx % PERSONA_HOVER_CLASSES.length]
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="block text-sm font-semibold uppercase tracking-[0.06em]">
+                          {p.profile.full_name}
+                        </span>
+                        <span className="mt-0.5 block font-mono text-[11px] opacity-75">
+                          {personaBusy === p.email ? 'Authenticating…' : p.email}
+                        </span>
+                      </div>
 
-                    <div className="flex shrink-0 items-center gap-4">
-                      <span className="border border-current/30 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em]">
-                        {p.profile.role}
-                      </span>
-                      <ArrowUpRight className="arrow-shift h-4 w-4" aria-hidden="true" />
-                    </div>
-                  </button>
-                ))}
+                      <div className="flex shrink-0 items-center gap-4">
+                        <span className="border border-current/30 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em]">
+                          {p.profile.role}
+                        </span>
+                        <ArrowUpRight className="arrow-shift h-4 w-4" aria-hidden="true" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </section>
@@ -729,7 +787,9 @@ export function LoginPage() {
             </div>
             <div className="flex flex-col gap-2 text-right">
               <span>Morigaon Scenario</span>
-              <span className="text-[#5C635A]">Standalone Frontend Demo</span>
+              <span className="text-[#5C635A]">
+                {isLiveMode ? 'Supabase + FastAPI Live' : 'Standalone Frontend Demo'}
+              </span>
             </div>
           </div>
 

@@ -1,10 +1,10 @@
 """Unit tests for the two-stage OR-Tools CP-SAT allocation solver."""
-import sys
 from pathlib import Path
+import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from optimization import SCALE, allocate, distance_costs, format_reason
+from app.optimization import SCALE, allocate, distance_costs, format_reason, km
 
 VILLAGE_COORDS = {
     "A": (26.18, 92.42),
@@ -108,3 +108,5 @@ def test_inaccessible_village_excluded_and_reason_formatted():
     assert all(dst != "E" for (_src, dst) in plan)
     reason = format_reason("Village D", 91.5, "critical", 0.0, 100.0, 5.2)
     assert reason == "Village D: priority 91.5 (critical), coverage 0% -> 100%, 5.2 km"
+    assert km((26.15, 92.38), (26.15, 92.38)) == 0.0
+    assert km((0.0, 0.0), (0.0, 180.0)) > 20000.0

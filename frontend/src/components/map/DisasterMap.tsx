@@ -1,5 +1,13 @@
-import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
-import type { Ngo, PriorityBand, Village, VillagePriority, VillageResourceStatus } from '../../types/db';
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer } from 'react-leaflet';
+import type {
+  DisasterEvent,
+  Ngo,
+  PriorityBand,
+  RouteResult,
+  Village,
+  VillagePriority,
+  VillageResourceStatus,
+} from '../../types/db';
 import { StatusBadge } from '../ui/StatusBadge';
 
 const BAND_COLORS: Record<PriorityBand, string> = {
@@ -18,6 +26,8 @@ interface DisasterMapProps {
   selectedResource: string;
   selectedVillageId?: string | null;
   onSelectVillage?: (villageId: string) => void;
+  routeResult?: RouteResult | null;
+  disasters?: DisasterEvent[];
 }
 
 export function DisasterMap({
@@ -28,6 +38,8 @@ export function DisasterMap({
   selectedResource,
   selectedVillageId,
   onSelectVillage,
+  routeResult,
+  disasters = [],
 }: DisasterMapProps) {
   const statusByVillage = new Map(
     statuses.filter((s) => s.resource_id === selectedResource).map((s) => [s.village_id, s]),
@@ -48,6 +60,63 @@ export function DisasterMap({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+
+        {routeResult && routeResult.geometry.length >= 2 && (
+          <Polyline
+            positions={routeResult.geometry}
+            pathOptions={{
+              color: routeResult.is_verified_road_route ? '#1C231A' : '#EF2D11',
+              weight: 4,
+              dashArray: routeResult.is_verified_road_route ? undefined : '8 6',
+            }}
+          >
+            <Popup>
+              <div className="min-w-52 space-y-1.5 text-xs text-[#1C231A]">
+                <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#5C635A]">
+                  {routeResult.source}
+                </p>
+                <p className="font-semibold text-[#141310]">
+                  {routeResult.distance_km} km
+                  {routeResult.duration_minutes !== null
+                    ? ` • ~${routeResult.duration_minutes} min`
+                    : ''}
+                </p>
+                <p className="text-[11px] leading-snug text-[#5C635A]">
+                  {routeResult.safety_warning}
+                </p>
+              </div>
+            </Popup>
+          </Polyline>
+        )}
+
+        {disasters.map((ev) => (
+          <CircleMarker
+            key={ev.id}
+            center={[ev.latitude, ev.longitude]}
+            radius={7}
+            pathOptions={{
+              color: '#1C231A',
+              weight: 2,
+              fillColor: '#890143',
+              fillOpacity: 0.85,
+            }}
+          >
+            <Popup>
+              <div className="min-w-48 space-y-1 text-xs text-[#1C231A]">
+                <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#890143]">
+                  {ev.source} • {ev.category}
+                </p>
+                <p className="font-semibold text-[#141310]">{ev.title}</p>
+                {ev.magnitude !== null && (
+                  <p className="font-mono text-[11px]">Magnitude: {ev.magnitude}</p>
+                )}
+                <p className="font-mono text-[11px] text-[#5C635A]">
+                  {ev.distance_km} km from region
+                </p>
+              </div>
+            </Popup>
+          </CircleMarker>
+        ))}
 
         {ngos.map((ngo) => (
           <CircleMarker
@@ -90,7 +159,7 @@ export function DisasterMap({
                 click: () => onSelectVillage?.(village.id),
               }}
               pathOptions={{
-                color: isSelected ? '#1C231A' : '#1C231A',
+                color: '#1C231A',
                 weight: isSelected ? 3 : 1.5,
                 fillColor: color,
                 fillOpacity: 0.72,

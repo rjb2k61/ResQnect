@@ -1,0 +1,37 @@
+{
+  "model_version": "1.0.0",
+  "trained_at": "2026-12-11T23:39:06.943859+00:00",
+  "datasets": [
+    {
+      "name": "CivicDataLab IDEA-FRM (Assam ASDMA / FRIMS 2022)",
+      "url": "https://github.com/CivicDataLab/IDEA-FRM",
+      "license": "CC-BY 4.0"
+    },
+    {
+      "name": "Open-Meteo Historical Weather Archive (2022 Monsoon)",
+      "url": "https://archive-api.open-meteo.com/v1/archive",
+      "license": "CC-BY 4.0"
+    }
+  ],
+  "training_rows": 1132,
+  "food_training_rows": 414,
+  "districts_count": 35,
+  "positive_road_cutoff_rate": 0.3701,
+  "feature_names": [
+    "rain_1d_mm",
+    "rain_3d_mm",
+    "rain_7d_mm",
+    "temp_max_c",
+    "wind_max_kmh",
+    "monsoon_day",
+    "district_vulnerability"
+  ],
+  "cv_strategy": "GroupKFold(n_splits=5, group=district)",
+  "metrics": {
+    "affected_ratio_log_mae": 0.6402,
+    "affected_ratio_log_r2": 0.3735,
+    "food_demand_log_mae": 0.9261,
+    "road_cutoff_roc_auc": 0.752
+  },
+  "limitations": "Trained on 2022 Assam district-level ASDMA reports joined with Open-Meteo archive weather. Predictions are baseline estimates for blackout villages and must be reviewed by human coordinators."
+}

@@ -3,14 +3,17 @@ from typing import Any
 
 from fastapi import Depends, Header, HTTPException
 
-from db import get_supabase
+from app.core.db import get_supabase
 
 _RPC_STATUS_MAP: dict[str, int] = {
     "NOT_AUTHORIZED": 403,
+    "DEMO_MODE_DISABLED": 403,
     "NOT_FOUND": 404,
     "NO_REQUIREMENT": 404,
     "INVALID_QUANTITY": 400,
+    "INVALID_INPUT": 400,
     "INVALID_TRANSFER": 400,
+    "INVALID_AFFECTED_POPULATION": 400,
     "EXCEEDS_UNCOMMITTED_DEMAND": 409,
     "INSUFFICIENT_INVENTORY": 409,
     "INSUFFICIENT_SURPLUS": 409,
@@ -26,11 +29,12 @@ def current_profile(
     sb: Any = Depends(get_supabase),
 ) -> dict[str, Any]:
     """Validate the Bearer JWT with Supabase Auth and return the verified profile."""
-    if not authorization or not authorization.startswith("Bearer "):
+    if not authorization:
         raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
-    token = authorization.removeprefix("Bearer ").strip()
-    if not token:
-        raise HTTPException(status_code=401, detail="Missing bearer token")
+    scheme, _, raw_token = authorization.partition(" ")
+    token = raw_token.strip()
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
 
     try:
         user_resp = sb.auth.get_user(token)

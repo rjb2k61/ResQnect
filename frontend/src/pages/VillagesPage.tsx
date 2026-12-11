@@ -39,8 +39,10 @@ export function VillagesPage() {
   useEffect(() => {
     if (isRep && profile?.village_id) {
       setVillageId(profile.village_id);
+    } else if (!isRep && villages.length > 0 && !villages.some((v) => v.id === villageId)) {
+      setVillageId(villages[0].id);
     }
-  }, [isRep, profile?.village_id]);
+  }, [isRep, profile?.village_id, villageId, villages]);
 
   const currentVillage = villages.find((v) => v.id === villageId);
   const currentStatus = statuses.find(
@@ -83,6 +85,16 @@ export function VillagesPage() {
 
     if (!Number.isInteger(req) || req < 0 || !Number.isInteger(avail) || avail < 0) {
       setError('Required and available quantities must be non-negative whole numbers.');
+      requestAnimationFrame(() => errorRef.current?.focus());
+      return;
+    }
+    if (!Number.isInteger(aff) || aff < 0) {
+      setError('Affected population must be a non-negative whole number.');
+      requestAnimationFrame(() => errorRef.current?.focus());
+      return;
+    }
+    if (Number.isNaN(sev) || sev < 0 || sev > 1 || Number.isNaN(vul) || vul < 0 || vul > 1) {
+      setError('Severity and vulnerability must be between 0 and 1.');
       requestAnimationFrame(() => errorRef.current?.focus());
       return;
     }

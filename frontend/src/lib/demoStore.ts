@@ -1,7 +1,6 @@
 import type {
   AllocationRecommendation,
   AlternativeVillage,
-  ApiErrorDetail,
   AuditLog,
   InventoryRow,
   Ngo,
@@ -19,47 +18,11 @@ import type {
   VillageResourceStatus,
 } from '../types/db';
 
-export class ReliefActionError extends Error {
-  status: number;
-  reason: string;
-  detail: ApiErrorDetail;
+import { ApiError, formatApiError } from './errors';
 
-  constructor(status: number, message: string, detail: ApiErrorDetail = {}) {
-    super(message);
-    this.name = 'ReliefActionError';
-    this.status = status;
-    this.reason = detail.reason ?? 'REQUEST_FAILED';
-    this.detail = detail;
-  }
-}
-
-export function formatActionError(reason?: string, detail: ApiErrorDetail = {}): string {
-  switch (reason) {
-    case 'EXCEEDS_UNCOMMITTED_DEMAND':
-      return `Duplicate delivery blocked: this village only has ${detail.uncommitted ?? 0} uncommitted units remaining.`;
-    case 'INSUFFICIENT_INVENTORY':
-      return `Not enough NGO inventory available (currently ${detail.available ?? 0} units).`;
-    case 'INSUFFICIENT_SURPLUS':
-      return `Transfer exceeds source village surplus (usable surplus: ${detail.surplus ?? 0} units).`;
-    case 'NOT_AUTHORIZED':
-      return 'Your account role does not have permission for this action.';
-    case 'NOT_DISPATCHED':
-      return `Shipment must be dispatched before confirmation (current status: ${detail.status ?? 'unknown'}).`;
-    case 'NOT_APPROVED':
-      return `Transfer must be approved before confirmation (current status: ${detail.status ?? 'unknown'}).`;
-    case 'ALREADY_VERIFIED':
-      return 'Verified deliveries cannot be cancelled.';
-    case 'INVALID_STATUS':
-      return `Action invalid for current shipment status (${detail.status ?? 'unknown'}).`;
-    case 'INVALID_AFFECTED_POPULATION':
-      return `Affected population cannot exceed total village population (${detail.population ?? 0}).`;
-    case 'NOT_FOUND':
-    case 'NO_REQUIREMENT':
-      return 'Requested record was not found.';
-    default:
-      return reason ? `Request failed (${reason}).` : 'Unable to complete relief action.';
-  }
-}
+export { ApiError, formatApiError };
+export const ReliefActionError = ApiError;
+export const formatActionError = formatApiError;
 
 export interface DemoPersona {
   email: string;
@@ -442,10 +405,12 @@ export const demoStore = {
         uncommitted,
       });
       const { priorities } = computeViews();
+      const accessibleIds = new Set(state.villages.filter((v) => v.accessible).map((v) => v.id));
       const alternatives: AlternativeVillage[] = priorities
         .filter(
           (p) =>
             p.resource_id === body.resource_id &&
+            accessibleIds.has(p.village_id) &&
             p.uncommitted_qty > 0 &&
             p.village_id !== body.village_id,
         )

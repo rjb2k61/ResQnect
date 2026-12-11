@@ -22,6 +22,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useReliefData } from '../../hooks/useReliefData';
 import { useLiveClock } from '../../hooks/useLiveClock';
 import { DEMO_PERSONAS } from '../../lib/demoStore';
+import { isDemoMode } from '../../lib/supabase';
 import { ToastContainer } from '../ui/ToastContainer';
 
 const NAV_ITEMS = [
@@ -42,11 +43,12 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { profile, signOut, signInPersona } = useAuth();
+  const { profile, isLiveMode, signOut, signInPersona } = useAuth();
   const {
     resources,
     selectedResource,
     setSelectedResource,
+    realtimeStatus,
     refresh,
     resetDemo,
     pushToast,
@@ -154,29 +156,31 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       <div className="space-y-2.5 border-t border-[#1C231A]/20 p-3.5">
-        <div>
-          <label
-            htmlFor="preview-persona-switch"
-            className="mb-1 block text-[10px] font-medium uppercase tracking-[0.12em] text-[#5C635A]"
-          >
-            Switch Persona
-          </label>
-          <select
-            id="preview-persona-switch"
-            value={
-              DEMO_PERSONAS.find((p) => p.profile.id === profile?.id)?.email ??
-              'gov@resqnect.demo'
-            }
-            onChange={(e) => signInPersona(e.target.value)}
-            className="w-full border border-[#1C231A]/30 bg-white px-2.5 py-1.5 text-xs text-[#1C231A] focus:border-[#1C231A] focus:outline-none"
-          >
-            {DEMO_PERSONAS.map((p) => (
-              <option key={p.email} value={p.email}>
-                {p.profile.full_name} ({p.profile.role})
-              </option>
-            ))}
-          </select>
-        </div>
+        {!isLiveMode && (
+          <div>
+            <label
+              htmlFor="preview-persona-switch"
+              className="mb-1 block text-[10px] font-medium uppercase tracking-[0.12em] text-[#5C635A]"
+            >
+              Switch Persona
+            </label>
+            <select
+              id="preview-persona-switch"
+              value={
+                DEMO_PERSONAS.find((p) => p.profile.id === profile?.id)?.email ??
+                'gov@resqnect.demo'
+              }
+              onChange={(e) => void signInPersona(e.target.value)}
+              className="w-full border border-[#1C231A]/30 bg-white px-2.5 py-1.5 text-xs text-[#1C231A] focus:border-[#1C231A] focus:outline-none"
+            >
+              {DEMO_PERSONAS.map((p) => (
+                <option key={p.email} value={p.email}>
+                  {p.profile.full_name} ({p.profile.role})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="border border-[#1C231A]/15 bg-[#EBECDA] p-2.5">
           <div className="flex items-center gap-2">
@@ -263,9 +267,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                 })}
               </div>
 
-              <span className="inline-flex items-center gap-1.5 border border-[#1C231A]/25 bg-[#AEE76E] px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#1C231A]">
+              <span
+                className={`inline-flex items-center gap-1.5 border border-[#1C231A]/25 px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.1em] ${
+                  realtimeStatus === 'error'
+                    ? 'bg-[#EF2D11] text-white'
+                    : realtimeStatus === 'connecting' || realtimeStatus === 'reconnecting'
+                      ? 'bg-[#F7B519] text-[#1C231A]'
+                      : 'bg-[#AEE76E] text-[#1C231A]'
+                }`}
+              >
                 <Radio className="h-3 w-3" aria-hidden="true" />
-                Local Demo
+                {realtimeStatus === 'local'
+                  ? 'Local Demo'
+                  : realtimeStatus === 'connected'
+                    ? 'Live Sync'
+                    : realtimeStatus === 'error'
+                      ? 'Sync Error'
+                      : 'Syncing…'}
               </span>
 
               <button
@@ -277,7 +295,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
 
-              {profile?.role === 'government' && (
+              {profile?.role === 'government' && isDemoMode && (
                 <button
                   type="button"
                   onClick={() => setConfirmResetOpen(true)}

@@ -1,0 +1,1 @@
+"""ResQnect FastAPI backend package."""

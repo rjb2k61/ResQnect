@@ -194,3 +194,119 @@ export interface TransferCreatePayload {
   quantity: number;
   reason?: string;
 }
+
+export interface OptimizeMetadata {
+  min_coverage_pct: number;
+  solver_status?: string;
+  unmet_demand?: number;
+  distance_source?: 'openrouteservice' | 'haversine_straight_line' | string;
+  route_safety_notice?: string;
+}
+
+export interface WeatherReport {
+  available: boolean;
+  source: string;
+  latitude: number;
+  longitude: number;
+  fetched_at: string;
+  event_time: string | null;
+  freshness_seconds: number | null;
+  stale: boolean;
+  cached: boolean;
+  temperature_c?: number | null;
+  humidity_pct?: number | null;
+  precipitation_mm?: number | null;
+  rain_mm?: number | null;
+  wind_speed_kmh?: number | null;
+  weather_code?: number | null;
+  next_6h_precip_probability_pct?: number | null;
+  flood_risk_advisory: string;
+  error: string | null;
+}
+
+export interface DisasterEvent {
+  id: string;
+  source: string;
+  category: string;
+  title: string;
+  magnitude: number | null;
+  latitude: number;
+  longitude: number;
+  distance_km: number;
+  event_time: string | null;
+  url: string | null;
+}
+
+export interface DisastersFeed {
+  available: boolean;
+  sources: string[];
+  fetched_at: string;
+  freshness_seconds: number | null;
+  stale: boolean;
+  cached: boolean;
+  radius_km: number;
+  count: number;
+  events: DisasterEvent[];
+  disclaimer: string;
+  error: string | null;
+}
+
+export interface RouteResult {
+  source: 'openrouteservice' | 'haversine_straight_line' | string;
+  is_verified_road_route: boolean;
+  profile: string;
+  distance_km: number;
+  duration_minutes: number | null;
+  geometry: [number, number][];
+  fetched_at: string;
+  freshness_seconds: number;
+  cached: boolean;
+  safety_warning: string;
+}
+
+export interface MlModelInfo {
+  model_loaded: boolean;
+  model_version?: string;
+  trained_at?: string;
+  training_rows?: number;
+  districts_count?: number;
+  cv_strategy?: string;
+  metrics?: {
+    affected_ratio_log_mae?: number;
+    affected_ratio_log_r2?: number;
+    food_demand_log_mae?: number;
+    road_cutoff_roc_auc?: number;
+  };
+  datasets?: { name: string; url: string; license: string }[];
+  limitations?: string;
+}
+
+export interface VillageMlPrediction {
+  village_id: string;
+  village_name: string;
+  population: number;
+  vulnerability: number;
+  predicted_affected_population: number;
+  predicted_severity: number;
+  road_cutoff_probability: number;
+  predicted_accessible: boolean;
+  predicted_demand: {
+    food: number;
+    water: number;
+    shelter: number;
+    medical: number;
+    [key: string]: number;
+  };
+  rain_1d_mm: number;
+  rain_3d_mm: number;
+  rain_7d_mm: number;
+  weather_source: string;
+  label: string;
+  generated_at: string;
+}
+
+export interface MlPredictResponse {
+  ok: boolean;
+  model_info: MlModelInfo;
+  predictions: VillageMlPrediction[];
+}

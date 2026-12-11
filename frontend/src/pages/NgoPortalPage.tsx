@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Lock, PackagePlus, Send } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useReliefData } from '../hooks/useReliefData';
-import { ReliefActionError } from '../lib/demoStore';
+import { ApiError } from '../lib/errors';
 import type { AlternativeVillage } from '../types/db';
 import { ErrorAlert } from '../components/ui/ErrorAlert';
 
@@ -47,6 +47,12 @@ export function NgoPortalPage() {
   useEffect(() => {
     setShipResource(selectedResource);
   }, [selectedResource]);
+
+  useEffect(() => {
+    if (villages.length > 0 && !villages.some((v) => v.id === destVillage)) {
+      setDestVillage(villages[0].id);
+    }
+  }, [destVillage, villages]);
 
   async function handleSaveStock(e: FormEvent) {
     e.preventDefault();
@@ -104,7 +110,7 @@ export function NgoPortalPage() {
         description: `Committed ${qty} ${shipResource} to ${destVillage}.`,
       });
     } catch (err) {
-      if (err instanceof ReliefActionError) {
+      if (err instanceof ApiError) {
         setShipError(err.message);
         setAlternatives(err.detail.alternatives ?? []);
       } else {

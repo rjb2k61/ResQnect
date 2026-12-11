@@ -1,16 +1,18 @@
 """FastAPI endpoint tests with an in-memory Supabase stub."""
 from copy import deepcopy
+from pathlib import Path
 import sys
 from types import SimpleNamespace
-from pathlib import Path
 
 from fastapi.testclient import TestClient
+import httpx
+from postgrest.exceptions import APIError
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from config import get_settings
-from db import get_supabase
+from app.core.config import _normalize_origins, get_settings
+from app.core.db import get_supabase
 from main import app
 
 
@@ -27,26 +29,9 @@ class FakeQuery:
         self._filters = []
         self._order = None
         self._limit = None
-        self._payload = None
 
     def select(self, _cols: str = "*"):
         self._op = "select"
-        return self
-
-    def insert(self, payload):
-        self._op = "insert"
-        self._payload = payload
-        return self
-
-    def update(self, payload):
-        self._op = "update"
-        self._payload = payload
-        return self
-
-    def upsert(self, payload, on_conflict: str = ""):
-        self._op = "upsert"
-        self._payload = payload
-        self._on_conflict = [c.strip() for c in on_conflict.split(",") if c.strip()]
         return self
 
     def eq(self, col: str, val):
@@ -90,31 +75,6 @@ class FakeQuery:
             if self._limit is not None:
                 matched = matched[: self._limit]
             return FakeResponse(matched)
-
-        if self._op == "insert":
-            item = deepcopy(self._payload)
-            rows.append(item)
-            self.db.inserts.append((self.table_name, deepcopy(item)))
-            return FakeResponse([deepcopy(item)])
-
-        if self._op == "update":
-            updated = []
-            for row in rows:
-                if self._matches(row):
-                    row.update(deepcopy(self._payload))
-                    updated.append(deepcopy(row))
-            return FakeResponse(updated)
-
-        if self._op == "upsert":
-            item = deepcopy(self._payload)
-            self.db.upserts.append((self.table_name, deepcopy(item)))
-            for row in rows:
-                if self._on_conflict and all(row.get(k) == item.get(k) for k in self._on_conflict):
-                    row.update(item)
-                    return FakeResponse([deepcopy(row)])
-            rows.append(item)
-            return FakeResponse([deepcopy(item)])
-
         raise AssertionError(f"Unsupported op: {self._op}")
 
 
@@ -123,6 +83,8 @@ class FakeRpcCall:
         self._result = result
 
     def execute(self) -> FakeResponse:
+        if isinstance(self._result, Exception):
+            raise self._result
         return FakeResponse(deepcopy(self._result))
 
 
@@ -149,8 +111,6 @@ class FakeSupabase:
         self.auth = FakeAuth(self.tokens)
         self.rpc_calls: list[tuple[str, dict]] = []
         self.rpc_handlers: dict[str, callable] = {}
-        self.inserts: list[tuple[str, dict]] = []
-        self.upserts: list[tuple[str, dict]] = []
         self.tables = {
             "profiles": [
                 {"id": "uid-gov", "full_name": "Gov", "role": "government", "ngo_id": None, "village_id": None, "verified": True},
@@ -176,9 +136,6 @@ class FakeSupabase:
                 {"id": "village-e", "name": "Village E", "population": 900, "affected_population": 700, "accessible": True, "latitude": 26.20, "longitude": 92.47},
                 {"id": "village-f", "name": "Village F (Cut Off)", "population": 500, "affected_population": 500, "accessible": False, "latitude": 26.30, "longitude": 92.55},
             ],
-            "requirements": [
-                {"village_id": "village-d", "resource_id": "food", "required_qty": 300, "available_qty": 0, "incoming_qty": 0},
-            ],
             "inventory": [
                 {"ngo_id": "ngo-alpha", "resource_id": "food", "available_qty": 300},
                 {"ngo_id": "ngo-beta", "resource_id": "food", "available_qty": 200},
@@ -193,14 +150,13 @@ class FakeSupabase:
                 {"village_id": "village-f", "village_name": "Village F (Cut Off)", "resource_id": "food", "required_qty": 500, "available_qty": 0, "incoming_qty": 0, "shortage_qty": 500, "surplus_qty": 0, "uncommitted_qty": 500},
             ],
             "village_priority": [
-                {"village_id": "village-a", "village_name": "Village A", "resource_id": "food", "uncommitted_qty": 0, "score": 0.0, "band": "sufficient"},
-                {"village_id": "village-b", "village_name": "Village B", "resource_id": "food", "uncommitted_qty": 0, "score": 0.0, "band": "sufficient"},
-                {"village_id": "village-c", "village_name": "Village C", "resource_id": "food", "uncommitted_qty": 400, "score": 69.2, "band": "high"},
-                {"village_id": "village-d", "village_name": "Village D", "resource_id": "food", "uncommitted_qty": 300, "score": 91.5, "band": "critical"},
-                {"village_id": "village-e", "village_name": "Village E", "resource_id": "food", "uncommitted_qty": 200, "score": 87.0, "band": "critical"},
-                {"village_id": "village-f", "village_name": "Village F (Cut Off)", "resource_id": "food", "uncommitted_qty": 500, "score": 95.0, "band": "critical"},
+                {"village_id": "village-a", "village_name": "Village A", "resource_id": "food", "accessible": True, "uncommitted_qty": 0, "score": 0.0, "band": "sufficient"},
+                {"village_id": "village-b", "village_name": "Village B", "resource_id": "food", "accessible": True, "uncommitted_qty": 0, "score": 0.0, "band": "sufficient"},
+                {"village_id": "village-c", "village_name": "Village C", "resource_id": "food", "accessible": True, "uncommitted_qty": 400, "score": 69.2, "band": "high"},
+                {"village_id": "village-d", "village_name": "Village D", "resource_id": "food", "accessible": True, "uncommitted_qty": 300, "score": 91.5, "band": "critical"},
+                {"village_id": "village-e", "village_name": "Village E", "resource_id": "food", "accessible": True, "uncommitted_qty": 200, "score": 87.0, "band": "critical"},
+                {"village_id": "village-f", "village_name": "Village F (Cut Off)", "resource_id": "food", "accessible": False, "uncommitted_qty": 500, "score": 95.0, "band": "critical"},
             ],
-            "audit_logs": [],
         }
 
     def table(self, name: str) -> FakeQuery:
@@ -231,11 +187,20 @@ def auth_header(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_health_and_cors(client):
+def test_origin_normalization_and_health_check(client):
+    assert _normalize_origins("https://app.vercel.app/, http://localhost:5173/ , ") == (
+        "https://app.vercel.app",
+        "http://localhost:5173",
+    )
+
     res = client.get("/health", headers={"Origin": "http://localhost:5173"})
     assert res.status_code == 200
     assert res.json() == {"ok": True, "status": "healthy"}
     assert res.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+    db_res = client.get("/health?check_db=true")
+    assert db_res.status_code == 200
+    assert db_res.json() == {"ok": True, "status": "healthy", "db": "connected"}
 
 
 def test_auth_and_role_guards(client):
@@ -266,7 +231,7 @@ def test_auth_and_role_guards(client):
     )
 
 
-def test_requirements_update_authorization_validation_and_incoming_protection(client, fake_sb):
+def test_requirements_update_via_rpc_and_validation(client, fake_sb):
     # Rep D cannot update Village C
     res = client.put(
         "/villages/village-c/requirements",
@@ -275,7 +240,12 @@ def test_requirements_update_authorization_validation_and_incoming_protection(cl
     )
     assert res.status_code == 403
 
-    # Affected population cannot exceed total population (1200)
+    # RPC rejects affected_population > population
+    fake_sb.rpc_handlers["update_village_requirements"] = lambda _p: {
+        "ok": False,
+        "reason": "INVALID_AFFECTED_POPULATION",
+        "population": 1200,
+    }
     res = client.put(
         "/villages/village-d/requirements",
         headers=auth_header("tok-repd"),
@@ -289,7 +259,19 @@ def test_requirements_update_authorization_validation_and_incoming_protection(cl
     assert res.status_code == 400
     assert res.json()["detail"]["reason"] == "INVALID_AFFECTED_POPULATION"
 
-    # Valid update by Rep D never touches incoming_qty even if client sends it
+    # Valid update delegates atomically to RPC
+    fake_sb.rpc_handlers["update_village_requirements"] = lambda p: {
+        "ok": True,
+        "village_id": p["p_village_id"],
+        "resource_id": p["p_resource_id"],
+        "requirement": {
+            "village_id": p["p_village_id"],
+            "resource_id": p["p_resource_id"],
+            "required_qty": p["p_required_qty"],
+            "available_qty": p["p_available_qty"],
+            "incoming_qty": 0,
+        },
+    }
     res = client.put(
         "/villages/village-d/requirements",
         headers=auth_header("tok-repd"),
@@ -298,18 +280,23 @@ def test_requirements_update_authorization_validation_and_incoming_protection(cl
             "required_qty": 350,
             "available_qty": 50,
             "affected_population": 950,
-            "incoming_qty": 9999,
         },
     )
     assert res.status_code == 200
     assert res.json()["ok"] is True
-    upserted_table, upserted_payload = fake_sb.upserts[-1]
-    assert upserted_table == "requirements"
-    assert "incoming_qty" not in upserted_payload
-    assert upserted_payload["required_qty"] == 350
+    fn, params = fake_sb.rpc_calls[-1]
+    assert fn == "update_village_requirements"
+    assert params["p_required_qty"] == 350
+    assert "incoming_qty" not in params
 
 
-def test_inventory_update(client, fake_sb):
+def test_inventory_update_via_rpc(client, fake_sb):
+    fake_sb.rpc_handlers["update_ngo_inventory"] = lambda p: {
+        "ok": True,
+        "ngo_id": p["p_ngo_id"],
+        "resource_id": p["p_resource_id"],
+        "available_qty": p["p_available_qty"],
+    }
     res = client.put(
         "/inventory",
         headers=auth_header("tok-alpha"),
@@ -318,10 +305,10 @@ def test_inventory_update(client, fake_sb):
     assert res.status_code == 200
     assert res.json()["ngo_id"] == "ngo-alpha"
     assert res.json()["available_qty"] == 450
-    assert fake_sb.upserts[-1][1]["available_qty"] == 450
+    assert fake_sb.rpc_calls[-1][0] == "update_ngo_inventory"
 
 
-def test_shipments_reserve_block_with_alternatives_and_lifecycle(client, fake_sb):
+def test_shipments_reserve_block_with_accessible_alternatives_and_lifecycle(client, fake_sb):
     # Spoofing another ngo_id is blocked
     res = client.post(
         "/shipments",
@@ -340,7 +327,7 @@ def test_shipments_reserve_block_with_alternatives_and_lifecycle(client, fake_sb
     assert res.status_code == 200
     assert res.json() == {"ok": True, "shipment_id": 1}
 
-    # Duplicate attempt blocked -> 409 with top-3 alternatives sorted by priority
+    # Duplicate attempt blocked -> 409 with top-3 accessible alternatives sorted by priority
     fake_sb.rpc_handlers["reserve_shipment"] = lambda _p: {
         "ok": False,
         "reason": "EXCEEDS_UNCOMMITTED_DEMAND",
@@ -356,7 +343,8 @@ def test_shipments_reserve_block_with_alternatives_and_lifecycle(client, fake_sb
     assert detail["reason"] == "EXCEEDS_UNCOMMITTED_DEMAND"
     alt_ids = [a["village_id"] for a in detail["alternatives"]]
     assert "village-d" not in alt_ids
-    assert len(alt_ids) <= 3
+    assert "village-f" not in alt_ids  # Inaccessible village must never be suggested
+    assert alt_ids == ["village-e", "village-c"]
     assert [a["score"] for a in detail["alternatives"]] == sorted(
         [a["score"] for a in detail["alternatives"]], reverse=True
     )
@@ -392,7 +380,6 @@ def test_allocate_and_redistribute_endpoints(client):
         ("ngo-beta", "village-e"): 200,
         ("ngo-gamma", "village-c"): 400,
     }
-    # Inaccessible village-f must be excluded
     assert all(r["village_id"] != "village-f" for r in body["recommendations"])
     assert all("coverage" in r["reason"] and "km" in r["reason"] for r in body["recommendations"])
 
@@ -421,7 +408,20 @@ def test_allocate_and_redistribute_endpoints(client):
     }
 
 
-def test_transfers_and_demo_reset(client, fake_sb, monkeypatch):
+def test_transfers_self_loop_rejected_and_demo_reset(client, fake_sb, monkeypatch):
+    # Self-loop transfer rejected by Pydantic validator
+    res = client.post(
+        "/transfers",
+        headers=auth_header("tok-gov"),
+        json={
+            "source_village_id": "village-a",
+            "destination_village_id": "village-a",
+            "resource_id": "food",
+            "quantity": 100,
+        },
+    )
+    assert res.status_code == 422
+
     fake_sb.rpc_handlers["approve_transfer"] = lambda _p: {"ok": True, "transfer_id": 7}
     res = client.post(
         "/transfers",
@@ -457,3 +457,37 @@ def test_transfers_and_demo_reset(client, fake_sb, monkeypatch):
     assert res.status_code == 200
     assert res.json() == {"ok": True}
     get_settings.cache_clear()
+
+
+def test_structured_exception_handlers(client, fake_sb):
+    fake_sb.rpc_handlers["reserve_shipment"] = lambda _p: (_ for _ in ()).throw(
+        APIError({"message": "relation missing", "code": "42P01"})
+    )
+    res = client.post(
+        "/shipments",
+        headers=auth_header("tok-alpha"),
+        json={"village_id": "village-d", "resource_id": "food", "quantity": 50},
+    )
+    assert res.status_code == 502
+    assert res.json()["detail"]["reason"] == "DATABASE_ERROR"
+
+    fake_sb.rpc_handlers["reserve_shipment"] = lambda _p: (_ for _ in ()).throw(
+        httpx.ConnectError("upstream timeout")
+    )
+    res = client.post(
+        "/shipments",
+        headers=auth_header("tok-alpha"),
+        json={"village_id": "village-d", "resource_id": "food", "quantity": 50},
+    )
+    assert res.status_code == 503
+    assert res.json()["detail"]["reason"] == "UPSTREAM_UNAVAILABLE"
+
+    # Case-insensitive Bearer scheme & empty/None RPC payload do not crash
+    fake_sb.rpc_handlers["reserve_shipment"] = lambda _p: None
+    res = client.post(
+        "/shipments",
+        headers={"Authorization": "bearer tok-alpha"},
+        json={"village_id": "village-d", "resource_id": "food", "quantity": 50},
+    )
+    assert res.status_code == 400
+    assert res.json()["detail"]["reason"] == "REQUEST_FAILED"

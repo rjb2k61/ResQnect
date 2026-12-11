@@ -126,7 +126,7 @@ join resources res on res.id = r.resource_id;
 --          + 0.15 time since last delivery (72 h = 1.0; never delivered = 1.0), x100.
 -- Prototype weights, not a validated humanitarian standard. 0 when need is fully covered.
 create view village_priority with (security_invoker = true) as
-select s.village_id, s.village_name, s.resource_id, s.shortage_qty, s.uncommitted_qty, p.score,
+select s.village_id, s.village_name, s.resource_id, v.accessible, s.shortage_qty, s.uncommitted_qty, p.score,
        case when s.shortage_qty = 0    then 'sufficient'
             when s.uncommitted_qty = 0 then 'incoming'      -- shortage fully covered by in-flight stock
             when p.score >= 75         then 'critical'
@@ -140,7 +140,7 @@ cross join lateral (
                 0.40 * s.uncommitted_qty::numeric / s.required_qty
               + 0.25 * v.severity
               + 0.20 * v.vulnerability
-              + 0.15 * coalesce(least(1, extract(epoch from now() - v.last_delivery_at) / 259200), 1)
+              + 0.15 * coalesce(least(1, greatest(0, extract(epoch from now() - v.last_delivery_at)) / 259200), 1)
               ), 1) end as score
 ) p;
 
@@ -148,6 +148,10 @@ cross join lateral (
 -- nobody writes from the browser. All writes go FastAPI -> RPC with the secret key. =====
 grant usage on schema public to authenticated;
 grant select on all tables in schema public to authenticated;
+
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 alter table ngos         enable row level security;
 alter table villages     enable row level security;
@@ -170,7 +174,7 @@ create policy read_all on audit_logs   for select to authenticated using (true);
 create policy read_own on profiles     for select to authenticated using (id = auth.uid());
 
 -- Realtime change feeds the dashboard listens to
-alter publication supabase_realtime add table requirements, inventory, shipments, transfers;
+alter publication supabase_realtime add table requirements, inventory, shipments, transfers, villages, audit_logs;
 
 -- ===== Atomic shipment reservation (duplicate prevention) =====
 -- Returns ok=false instead of raising so the 'shipment_blocked' audit row is kept.
@@ -225,7 +229,8 @@ begin
 
   insert into audit_logs (user_id, action, reference_type, reference_id, details)
   values (p_actor, 'shipment_reserved', 'shipment', v_id::text,
-          jsonb_build_object('village_id', p_village_id, 'quantity', p_qty));
+          jsonb_build_object('ngo_id', p_ngo_id, 'village_id', p_village_id,
+                             'resource_id', p_resource_id, 'quantity', p_qty));
 
   return jsonb_build_object('ok', true, 'shipment_id', v_id);
 end $$;
@@ -255,8 +260,10 @@ begin
   update shipments set status = 'dispatched', dispatched_at = now()
    where id = p_shipment_id;
 
-  insert into audit_logs (user_id, action, reference_type, reference_id)
-  values (p_actor, 'shipment_dispatched', 'shipment', p_shipment_id::text);
+  insert into audit_logs (user_id, action, reference_type, reference_id, details)
+  values (p_actor, 'shipment_dispatched', 'shipment', p_shipment_id::text,
+          jsonb_build_object('ngo_id', v_ship.ngo_id, 'village_id', v_ship.village_id,
+                             'resource_id', v_ship.resource_id, 'quantity', v_ship.quantity));
 
   return jsonb_build_object('ok', true, 'already_dispatched', false);
 end $$;
@@ -304,7 +311,9 @@ begin
 
   insert into audit_logs (user_id, action, reference_type, reference_id, details)
   values (p_actor, 'shipment_cancelled', 'shipment', p_shipment_id::text,
-          jsonb_build_object('village_id', v_ship.village_id, 'quantity', v_ship.quantity));
+          jsonb_build_object('ngo_id', v_ship.ngo_id, 'village_id', v_ship.village_id,
+                             'resource_id', v_ship.resource_id, 'quantity', v_ship.quantity,
+                             'previous_status', v_ship.status));
 
   return jsonb_build_object('ok', true, 'already_cancelled', false);
 end $$;
@@ -331,18 +340,25 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'NOT_DISPATCHED', 'status', v_ship.status);
   end if;
 
+  -- Lock order: shipments (held above) -> villages -> requirements
+  perform 1 from villages where id = v_ship.village_id for update;
+  perform 1 from requirements
+   where village_id = v_ship.village_id and resource_id = v_ship.resource_id for update;
+
   update requirements
-     set incoming_qty  = incoming_qty  - v_ship.quantity,
+     set incoming_qty  = greatest(0, incoming_qty - v_ship.quantity),
          available_qty = available_qty + v_ship.quantity,
          updated_at    = now()
    where village_id = v_ship.village_id and resource_id = v_ship.resource_id;
 
   update shipments set status = 'verified', verified_at = now(), verified_by = p_actor
    where id = p_shipment_id;
-  update villages set last_delivery_at = now() where id = v_ship.village_id;
+  update villages set last_delivery_at = now(), updated_at = now() where id = v_ship.village_id;
 
-  insert into audit_logs (user_id, action, reference_type, reference_id)
-  values (p_actor, 'delivery_verified', 'shipment', p_shipment_id::text);
+  insert into audit_logs (user_id, action, reference_type, reference_id, details)
+  values (p_actor, 'delivery_verified', 'shipment', p_shipment_id::text,
+          jsonb_build_object('ngo_id', v_ship.ngo_id, 'village_id', v_ship.village_id,
+                             'resource_id', v_ship.resource_id, 'quantity', v_ship.quantity));
 
   return jsonb_build_object('ok', true, 'already_verified', false);
 end $$;
@@ -389,8 +405,10 @@ begin
   values (p_source, p_dest, p_resource_id, p_qty, 'approved', p_reason, p_actor, p_actor, now())
   returning id into v_id;
 
-  insert into audit_logs (user_id, action, reference_type, reference_id)
-  values (p_actor, 'transfer_approved', 'transfer', v_id::text);
+  insert into audit_logs (user_id, action, reference_type, reference_id, details)
+  values (p_actor, 'transfer_approved', 'transfer', v_id::text,
+          jsonb_build_object('source_village_id', p_source, 'destination_village_id', p_dest,
+                             'resource_id', p_resource_id, 'quantity', p_qty, 'reason', p_reason));
   return jsonb_build_object('ok', true, 'transfer_id', v_id);
 end $$;
 
@@ -414,18 +432,163 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'NOT_APPROVED', 'status', v_tr.status);
   end if;
 
+  -- Lock order: transfers (held above) -> villages -> requirements
+  perform 1 from villages where id = v_tr.destination_village_id for update;
+  perform 1 from requirements
+   where village_id = v_tr.destination_village_id and resource_id = v_tr.resource_id for update;
+
   update requirements
-     set incoming_qty  = incoming_qty  - v_tr.quantity,
+     set incoming_qty  = greatest(0, incoming_qty - v_tr.quantity),
          available_qty = available_qty + v_tr.quantity,
          updated_at    = now()
    where village_id = v_tr.destination_village_id and resource_id = v_tr.resource_id;
   update transfers set status = 'confirmed', confirmed_by = p_actor, confirmed_at = now()
    where id = p_transfer_id;
-  update villages set last_delivery_at = now() where id = v_tr.destination_village_id;
+  update villages set last_delivery_at = now(), updated_at = now() where id = v_tr.destination_village_id;
 
-  insert into audit_logs (user_id, action, reference_type, reference_id)
-  values (p_actor, 'transfer_confirmed', 'transfer', p_transfer_id::text);
+  insert into audit_logs (user_id, action, reference_type, reference_id, details)
+  values (p_actor, 'transfer_confirmed', 'transfer', p_transfer_id::text,
+          jsonb_build_object('source_village_id', v_tr.source_village_id,
+                             'destination_village_id', v_tr.destination_village_id,
+                             'resource_id', v_tr.resource_id, 'quantity', v_tr.quantity));
   return jsonb_build_object('ok', true, 'already_confirmed', false);
+end $$;
+
+-- ===== Atomic village requirements & metadata update =====
+create or replace function update_village_requirements(
+  p_actor uuid,
+  p_village_id text,
+  p_resource_id text,
+  p_required_qty int,
+  p_available_qty int,
+  p_affected_population int default null,
+  p_severity numeric default null,
+  p_vulnerability numeric default null,
+  p_accessible boolean default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_village villages%rowtype;
+  v_req     requirements%rowtype;
+begin
+  if not exists (select 1 from profiles
+                 where id = p_actor and verified
+                   and (role = 'government' or (role = 'village_rep' and village_id = p_village_id))) then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_AUTHORIZED');
+  end if;
+
+  if p_required_qty is null or p_required_qty < 0 or p_available_qty is null or p_available_qty < 0 then
+    return jsonb_build_object('ok', false, 'reason', 'INVALID_QUANTITY');
+  end if;
+
+  if (p_severity is not null and (p_severity < 0 or p_severity > 1))
+     or (p_vulnerability is not null and (p_vulnerability < 0 or p_vulnerability > 1)) then
+    return jsonb_build_object('ok', false, 'reason', 'INVALID_INPUT');
+  end if;
+
+  -- Lock order: villages -> requirements
+  select * into v_village from villages where id = p_village_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_FOUND');
+  end if;
+
+  if not exists (select 1 from resources where id = p_resource_id) then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_FOUND');
+  end if;
+
+  if p_affected_population is not null and (p_affected_population < 0 or p_affected_population > v_village.population) then
+    return jsonb_build_object('ok', false, 'reason', 'INVALID_AFFECTED_POPULATION',
+                              'population', v_village.population);
+  end if;
+
+  select * into v_req from requirements
+   where village_id = p_village_id and resource_id = p_resource_id for update;
+
+  if p_affected_population is not null or p_severity is not null
+     or p_vulnerability is not null or p_accessible is not null then
+    update villages
+       set affected_population = coalesce(p_affected_population, affected_population),
+           severity            = coalesce(p_severity, severity),
+           vulnerability       = coalesce(p_vulnerability, vulnerability),
+           accessible          = coalesce(p_accessible, accessible),
+           updated_at          = now()
+     where id = p_village_id;
+  end if;
+
+  -- Never overwrite incoming_qty; only atomic shipment/transfer RPCs manage incoming stock.
+  insert into requirements (village_id, resource_id, required_qty, available_qty, incoming_qty, updated_at)
+  values (p_village_id, p_resource_id, p_required_qty, p_available_qty, 0, now())
+  on conflict (village_id, resource_id) do update
+    set required_qty  = excluded.required_qty,
+        available_qty = excluded.available_qty,
+        updated_at    = now()
+  returning * into v_req;
+
+  insert into audit_logs (user_id, action, reference_type, reference_id, details)
+  values (p_actor, 'requirements_updated', 'village', p_village_id,
+          jsonb_build_object('resource_id', p_resource_id,
+                             'required_qty', p_required_qty,
+                             'available_qty', p_available_qty,
+                             'affected_population', p_affected_population,
+                             'severity', p_severity,
+                             'vulnerability', p_vulnerability,
+                             'accessible', p_accessible));
+
+  return jsonb_build_object(
+    'ok', true,
+    'village_id', p_village_id,
+    'resource_id', p_resource_id,
+    'requirement', to_jsonb(v_req)
+  );
+end $$;
+
+-- ===== Atomic NGO inventory update =====
+create or replace function update_ngo_inventory(
+  p_actor uuid,
+  p_ngo_id text,
+  p_resource_id text,
+  p_available_qty int)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_inv      inventory%rowtype;
+  v_prev_qty int;
+begin
+  if not exists (select 1 from profiles
+                 where id = p_actor and role = 'ngo' and ngo_id = p_ngo_id and verified) then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_AUTHORIZED');
+  end if;
+
+  if p_available_qty is null or p_available_qty < 0 then
+    return jsonb_build_object('ok', false, 'reason', 'INVALID_QUANTITY');
+  end if;
+
+  if not exists (select 1 from resources where id = p_resource_id) then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_FOUND');
+  end if;
+
+  select * into v_inv from inventory
+   where ngo_id = p_ngo_id and resource_id = p_resource_id for update;
+  v_prev_qty := coalesce(v_inv.available_qty, 0);
+
+  insert into inventory (ngo_id, resource_id, available_qty, updated_at)
+  values (p_ngo_id, p_resource_id, p_available_qty, now())
+  on conflict (ngo_id, resource_id) do update
+    set available_qty = excluded.available_qty,
+        updated_at    = now()
+  returning * into v_inv;
+
+  insert into audit_logs (user_id, action, reference_type, reference_id, details)
+  values (p_actor, 'inventory_updated', 'ngo', p_ngo_id,
+          jsonb_build_object('resource_id', p_resource_id,
+                             'available_qty', p_available_qty,
+                             'previous_qty', v_prev_qty));
+
+  return jsonb_build_object(
+    'ok', true,
+    'ngo_id', p_ngo_id,
+    'resource_id', p_resource_id,
+    'available_qty', p_available_qty,
+    'inventory', to_jsonb(v_inv)
+  );
 end $$;
 
 -- ===== Controlled demo reset (government only) =====
@@ -436,7 +599,12 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'NOT_AUTHORIZED');
   end if;
 
-  truncate table shipments, transfers, audit_logs restart identity;
+  delete from shipments;
+  delete from transfers;
+  delete from audit_logs;
+  perform setval(pg_get_serial_sequence('shipments', 'id'), 1, false);
+  perform setval(pg_get_serial_sequence('transfers', 'id'), 1, false);
+  perform setval(pg_get_serial_sequence('audit_logs', 'id'), 1, false);
 
   update villages
      set affected_population = case id
@@ -493,6 +661,8 @@ revoke execute on function cancel_shipment(uuid, bigint)                        
 revoke execute on function confirm_delivery(uuid, bigint)                             from public, anon, authenticated;
 revoke execute on function approve_transfer(uuid, text, text, text, int, text)        from public, anon, authenticated;
 revoke execute on function confirm_transfer(uuid, bigint)                             from public, anon, authenticated;
+revoke execute on function update_village_requirements(uuid, text, text, int, int, int, numeric, numeric, boolean) from public, anon, authenticated;
+revoke execute on function update_ngo_inventory(uuid, text, text, int)                from public, anon, authenticated;
 revoke execute on function reset_demo(uuid)                                         from public, anon, authenticated;
 
 grant  execute on function reserve_shipment(uuid, text, text, text, int, timestamptz) to service_role;
@@ -501,4 +671,6 @@ grant  execute on function cancel_shipment(uuid, bigint)                        
 grant  execute on function confirm_delivery(uuid, bigint)                             to service_role;
 grant  execute on function approve_transfer(uuid, text, text, text, int, text)        to service_role;
 grant  execute on function confirm_transfer(uuid, bigint)                             to service_role;
+grant  execute on function update_village_requirements(uuid, text, text, int, int, int, numeric, numeric, boolean) to service_role;
+grant  execute on function update_ngo_inventory(uuid, text, text, int)                to service_role;
 grant  execute on function reset_demo(uuid)                                         to service_role;

@@ -9,7 +9,9 @@ import {
   type ReactNode,
 } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../lib/api';
 import { demoStore } from '../lib/demoStore';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   AllocationRecommendation,
   AuditLog,
@@ -28,7 +30,7 @@ import type {
   VillageResourceStatus,
 } from '../types/db';
 
-export type RealtimeStatus = 'local';
+export type RealtimeStatus = 'local' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 export interface ToastMessage {
   id: number;
@@ -81,10 +83,18 @@ interface ReliefDataContextValue {
   confirmDelivery: (shipmentId: number) => Promise<void>;
   requestAllocation: (resourceId: string) => Promise<{
     min_coverage_pct: number;
+    solver_status?: string;
+    unmet_demand?: number;
+    distance_source?: string;
+    route_safety_notice?: string;
     recommendations: AllocationRecommendation[];
   }>;
   requestRedistribution: (resourceId: string) => Promise<{
     min_coverage_pct: number;
+    solver_status?: string;
+    unmet_demand?: number;
+    distance_source?: string;
+    route_safety_notice?: string;
     recommendations: RedistributionRecommendation[];
   }>;
   approveTransfer: (body: TransferCreatePayload) => Promise<number>;
@@ -93,6 +103,73 @@ interface ReliefDataContextValue {
 }
 
 const ReliefDataContext = createContext<ReliefDataContextValue | null>(null);
+
+function coerceNgos(rows: Ngo[]): Ngo[] {
+  return rows.map((r) => ({
+    ...r,
+    latitude: Number(r.latitude),
+    longitude: Number(r.longitude),
+  }));
+}
+
+function coerceVillages(rows: Village[]): Village[] {
+  return rows.map((r) => ({
+    ...r,
+    population: Number(r.population),
+    affected_population: Number(r.affected_population),
+    severity: Number(r.severity),
+    vulnerability: Number(r.vulnerability),
+    accessible: Boolean(r.accessible),
+    latitude: Number(r.latitude),
+    longitude: Number(r.longitude),
+  }));
+}
+
+function coerceInventory(rows: InventoryRow[]): InventoryRow[] {
+  return rows.map((r) => ({
+    ...r,
+    id: Number(r.id),
+    available_qty: Number(r.available_qty),
+  }));
+}
+
+function coerceShipments(rows: Shipment[]): Shipment[] {
+  return rows.map((r) => ({
+    ...r,
+    id: Number(r.id),
+    quantity: Number(r.quantity),
+  }));
+}
+
+function coerceTransfers(rows: Transfer[]): Transfer[] {
+  return rows.map((r) => ({
+    ...r,
+    id: Number(r.id),
+    quantity: Number(r.quantity),
+  }));
+}
+
+function coerceStatuses(rows: VillageResourceStatus[]): VillageResourceStatus[] {
+  return rows.map((r) => ({
+    ...r,
+    required_qty: Number(r.required_qty),
+    available_qty: Number(r.available_qty),
+    incoming_qty: Number(r.incoming_qty),
+    shortage_qty: Number(r.shortage_qty),
+    surplus_qty: Number(r.surplus_qty),
+    uncommitted_qty: Number(r.uncommitted_qty),
+    fulfilled_qty: Number(r.fulfilled_qty),
+  }));
+}
+
+function coercePriorities(rows: VillagePriority[]): VillagePriority[] {
+  return rows.map((r) => ({
+    ...r,
+    shortage_qty: Number(r.shortage_qty),
+    uncommitted_qty: Number(r.uncommitted_qty),
+    score: Number(r.score),
+  }));
+}
 
 export function ReliefDataProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuth();
@@ -106,10 +183,14 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [statuses, setStatuses] = useState<VillageResourceStatus[]>([]);
   const [priorities, setPriorities] = useState<VillagePriority[]>([]);
+  const [blockedCount, setBlockedCount] = useState<number>(0);
 
   const [selectedResource, setSelectedResource] = useState<ResourceId | string>('food');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>(
+    isSupabaseConfigured ? 'connecting' : 'local',
+  );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -130,6 +211,21 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
     [dismissToast],
   );
 
+  const clearState = useCallback(() => {
+    setResources([]);
+    setNgos([]);
+    setVillages([]);
+    setInventory([]);
+    setShipments([]);
+    setTransfers([]);
+    setAuditLogs([]);
+    setStatuses([]);
+    setPriorities([]);
+    setBlockedCount(0);
+    setLastSyncedAt(null);
+    setError(null);
+  }, []);
+
   const applyDemoSnapshot = useCallback(() => {
     const snap = demoStore.getSnapshot();
     setResources(snap.resources);
@@ -141,6 +237,8 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
     setAuditLogs(snap.auditLogs);
     setStatuses(snap.statuses);
     setPriorities(snap.priorities);
+    setBlockedCount(snap.auditLogs.filter((l) => l.action === 'shipment_blocked').length);
+    setRealtimeStatus('local');
     setLastSyncedAt(new Date().toISOString());
     setLoading(false);
     setError(null);
@@ -148,19 +246,131 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!profile) {
+      clearState();
       setLoading(false);
       return;
     }
-    applyDemoSnapshot();
-  }, [applyDemoSnapshot, profile]);
+
+    if (!isSupabaseConfigured || !supabase) {
+      applyDemoSnapshot();
+      return;
+    }
+
+    try {
+      const [
+        resQ,
+        ngoQ,
+        vilQ,
+        invQ,
+        shipQ,
+        trQ,
+        logQ,
+        blockedQ,
+        statusQ,
+        prioQ,
+      ] = await Promise.all([
+        supabase.from('resources').select('*').order('id'),
+        supabase.from('ngos').select('*').order('id'),
+        supabase.from('villages').select('*').order('id'),
+        supabase.from('inventory').select('*').order('id'),
+        supabase.from('shipments').select('*').order('created_at', { ascending: false }),
+        supabase.from('transfers').select('*').order('created_at', { ascending: false }),
+        supabase
+          .from('audit_logs')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('audit_logs')
+          .select('id', { count: 'exact', head: true })
+          .eq('action', 'shipment_blocked'),
+        supabase.from('village_resource_status').select('*').order('village_id'),
+        supabase.from('village_priority').select('*').order('score', { ascending: false }),
+      ]);
+
+      const firstError =
+        resQ.error ||
+        ngoQ.error ||
+        vilQ.error ||
+        invQ.error ||
+        shipQ.error ||
+        trQ.error ||
+        logQ.error ||
+        blockedQ.error ||
+        statusQ.error ||
+        prioQ.error;
+
+      if (firstError) {
+        throw new Error(firstError.message);
+      }
+
+      setResources((resQ.data ?? []) as Resource[]);
+      setNgos(coerceNgos((ngoQ.data ?? []) as Ngo[]));
+      setVillages(coerceVillages((vilQ.data ?? []) as Village[]));
+      setInventory(coerceInventory((invQ.data ?? []) as InventoryRow[]));
+      setShipments(coerceShipments((shipQ.data ?? []) as Shipment[]));
+      setTransfers(coerceTransfers((trQ.data ?? []) as Transfer[]));
+      setAuditLogs((logQ.data ?? []) as AuditLog[]);
+      setBlockedCount(blockedQ.count ?? 0);
+      setStatuses(coerceStatuses((statusQ.data ?? []) as VillageResourceStatus[]));
+      setPriorities(coercePriorities((prioQ.data ?? []) as VillagePriority[]));
+      setLastSyncedAt(new Date().toISOString());
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load relief telemetry.');
+    } finally {
+      setLoading(false);
+    }
+  }, [applyDemoSnapshot, clearState, profile]);
 
   useEffect(() => {
     if (!profile) {
+      clearState();
+      setRealtimeStatus(isSupabaseConfigured ? 'connecting' : 'local');
       setLoading(false);
       return;
     }
-    refresh();
-  }, [profile, refresh]);
+
+    setLoading(true);
+    void refresh();
+
+    if (!isSupabaseConfigured || !supabase) {
+      return;
+    }
+
+    let timerId: number | null = null;
+    const scheduleRefresh = () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        void refresh();
+      }, 300);
+    };
+
+    setRealtimeStatus('connecting');
+    const client = supabase;
+    const channel = client
+      .channel('resqnect-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'requirements' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shipments' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transfers' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'villages' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'audit_logs' }, scheduleRefresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setRealtimeStatus('connected');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setRealtimeStatus('error');
+        } else if (status === 'CLOSED') {
+          setRealtimeStatus('reconnecting');
+        }
+      });
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      void client.removeChannel(channel);
+    };
+  }, [clearState, profile, refresh]);
 
   const kpis = useMemo<ResourceKpis>(() => {
     const resourceStatuses = statuses.filter((s) => s.resource_id === selectedResource);
@@ -185,8 +395,6 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       completedShipments.reduce((acc, s) => acc + s.quantity, 0) +
       completedTransfers.reduce((acc, t) => acc + t.quantity, 0);
 
-    const duplicatesPrevented = auditLogs.filter((l) => l.action === 'shipment_blocked').length;
-
     return {
       affectedVillages: villages.filter((v) => v.affected_population > 0).length,
       criticalVillages: resourcePriorities.filter((p) => p.band === 'critical').length,
@@ -199,9 +407,9 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       fulfillmentPct,
       totalDistributed,
       completedDeliveries: completedShipments.length + completedTransfers.length,
-      duplicatesPrevented,
+      duplicatesPrevented: blockedCount,
     };
-  }, [auditLogs, ngos.length, priorities, selectedResource, shipments, statuses, transfers, villages]);
+  }, [blockedCount, ngos.length, priorities, selectedResource, shipments, statuses, transfers, villages]);
 
   const requireProfile = useCallback(() => {
     if (!profile) throw new Error('Active operator session is required.');
@@ -210,82 +418,133 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
 
   const updateRequirements = useCallback(
     async (villageId: string, body: RequirementUpdatePayload) => {
-      demoStore.updateRequirements(villageId, body, requireProfile());
-      applyDemoSnapshot();
+      if (!isSupabaseConfigured) {
+        demoStore.updateRequirements(villageId, body, requireProfile());
+        applyDemoSnapshot();
+        return;
+      }
+      await api.updateRequirements(villageId, body);
+      await refresh();
     },
-    [applyDemoSnapshot, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile],
   );
 
   const updateInventory = useCallback(
     async (resourceId: string, availableQty: number) => {
-      demoStore.updateInventory(resourceId, availableQty, requireProfile());
-      applyDemoSnapshot();
+      if (!isSupabaseConfigured) {
+        demoStore.updateInventory(resourceId, availableQty, requireProfile());
+        applyDemoSnapshot();
+        return;
+      }
+      await api.updateInventory(resourceId, availableQty);
+      await refresh();
     },
-    [applyDemoSnapshot, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile],
   );
 
   const reserveShipment = useCallback(
     async (body: ShipmentCreatePayload) => {
-      const id = demoStore.createShipment(body, requireProfile());
-      applyDemoSnapshot();
-      return id;
+      if (!isSupabaseConfigured) {
+        const id = demoStore.createShipment(body, requireProfile());
+        applyDemoSnapshot();
+        return id;
+      }
+      const res = await api.reserveShipment(body);
+      await refresh();
+      return res.shipment_id;
     },
-    [applyDemoSnapshot, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile],
   );
 
   const dispatchShipment = useCallback(
     async (shipmentId: number) => {
-      demoStore.dispatchShipment(shipmentId, requireProfile());
-      applyDemoSnapshot();
+      if (!isSupabaseConfigured) {
+        demoStore.dispatchShipment(shipmentId, requireProfile());
+        applyDemoSnapshot();
+        return;
+      }
+      await api.dispatchShipment(shipmentId);
+      await refresh();
     },
-    [applyDemoSnapshot, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile],
   );
 
   const cancelShipment = useCallback(
     async (shipmentId: number) => {
-      demoStore.cancelShipment(shipmentId, requireProfile());
-      applyDemoSnapshot();
+      if (!isSupabaseConfigured) {
+        demoStore.cancelShipment(shipmentId, requireProfile());
+        applyDemoSnapshot();
+        return;
+      }
+      await api.cancelShipment(shipmentId);
+      await refresh();
     },
-    [applyDemoSnapshot, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile],
   );
 
   const confirmDelivery = useCallback(
     async (shipmentId: number) => {
-      demoStore.confirmDelivery(shipmentId, requireProfile());
-      applyDemoSnapshot();
+      if (!isSupabaseConfigured) {
+        demoStore.confirmDelivery(shipmentId, requireProfile());
+        applyDemoSnapshot();
+        return;
+      }
+      await api.confirmDelivery(shipmentId);
+      await refresh();
     },
-    [applyDemoSnapshot, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile],
   );
 
   const requestAllocation = useCallback(async (resourceId: string) => {
-    return demoStore.previewAllocation(resourceId);
+    if (!isSupabaseConfigured) {
+      return demoStore.previewAllocation(resourceId);
+    }
+    return api.allocate(resourceId);
   }, []);
 
   const requestRedistribution = useCallback(async (resourceId: string) => {
-    return demoStore.previewRedistribution(resourceId);
+    if (!isSupabaseConfigured) {
+      return demoStore.previewRedistribution(resourceId);
+    }
+    return api.redistribute(resourceId);
   }, []);
 
   const approveTransfer = useCallback(
     async (body: TransferCreatePayload) => {
-      const id = demoStore.approveTransfer(body, requireProfile());
-      applyDemoSnapshot();
-      return id;
+      if (!isSupabaseConfigured) {
+        const id = demoStore.approveTransfer(body, requireProfile());
+        applyDemoSnapshot();
+        return id;
+      }
+      const res = await api.approveTransfer(body);
+      await refresh();
+      return res.transfer_id;
     },
-    [applyDemoSnapshot, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile],
   );
 
   const confirmTransfer = useCallback(
     async (transferId: number) => {
-      demoStore.confirmTransfer(transferId, requireProfile());
-      applyDemoSnapshot();
+      if (!isSupabaseConfigured) {
+        demoStore.confirmTransfer(transferId, requireProfile());
+        applyDemoSnapshot();
+        return;
+      }
+      await api.confirmTransfer(transferId);
+      await refresh();
     },
-    [applyDemoSnapshot, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile],
   );
 
   const resetDemo = useCallback(async () => {
-    demoStore.resetDemo(requireProfile());
-    applyDemoSnapshot();
-  }, [applyDemoSnapshot, requireProfile]);
+    if (!isSupabaseConfigured) {
+      demoStore.resetDemo(requireProfile());
+      applyDemoSnapshot();
+      return;
+    }
+    await api.resetDemo();
+    await refresh();
+  }, [applyDemoSnapshot, refresh, requireProfile]);
 
   return (
     <ReliefDataContext.Provider
@@ -304,7 +563,7 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
         kpis,
         loading,
         error,
-        realtimeStatus: 'local',
+        realtimeStatus,
         lastSyncedAt,
         toasts,
         dismissToast,
