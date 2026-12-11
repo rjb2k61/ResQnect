@@ -1,0 +1,24 @@
+During natural disasters such as floods, earthquakes and cyclones, affected villages depend heavily on NGOs and government agencies for essential resources such as food, drinking water, medicines and shelter materials.
+
+However, these organizations often operate independently without a centralized coordination system. Due to the lack of real-time information about village-level requirements and previously delivered resources, multiple organizations may unknowingly supply resources to the same village, while other villages receive insufficient or no assistance.
+
+This results in unequal resource distribution, duplication of relief efforts, resource wastage and delayed assistance to critically affected communities.
+
+The problem is not always a shortage of resources, but a shortage of coordination.
+Key Challenges
+- Fragmented NGO operations: Lack of communication between relief organizations.
+- Unequal resource distribution: Some villages receive excess supplies while others face critical shortages.
+- Duplicate deliveries: Multiple NGOs unknowingly fulfil the same requirement.
+- Lack of real-time visibility: No unified platform to track required, delivered and incoming resources.
+- Resource wastage: Excess supplies remain unused while neighbouring villages struggle.
+- Inefficient prioritization: Critically affected and vulnerable communities may not receive timely assistance.
+Proposed Solution — ResQnect
+ResQnect is an intelligent, centralized disaster relief coordination and resource allocation platform that connects NGOs, government authorities and village representatives.
+
+The platform enables organizations to update their inventories, monitor village-level requirements, track incoming and completed deliveries, prevent duplicate distribution and intelligently allocate resources based on actual shortages, disaster severity and population vulnerability.
+
+It also identifies surplus resources and recommends redistribution to underserved villages, ensuring more equitable and efficient utilization of available supplies.
+Primary Objective
+To ensure that every disaster-affected community receives adequate and timely assistance through transparent, coordinated and equitable resource distribution while minimizing duplication and wastage.
+Unique Selling Proposition (USP)
+Instead of simply increasing the supply of relief resources, ResQnect focuses on maximizing the impact of resources that are already available.
