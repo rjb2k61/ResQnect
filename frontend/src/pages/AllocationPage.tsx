@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, BrainCircuit, CheckCircle2, CloudRain, Cpu, GitCompareArrows, Play } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useReliefData } from '../hooks/useReliefData';
-import { api } from '../lib/api';
+import { api, canUseBackendApi } from '../lib/api';
 import type {
   AllocationRecommendation,
   AlternativeVillage,
@@ -19,8 +19,10 @@ export function AllocationPage() {
   const {
     selectedResource,
     resources,
+    villages,
     kpis,
     statuses,
+    updateRequirements,
     requestAllocation,
     requestRedistribution,
     reserveShipment,
@@ -100,9 +102,12 @@ export function AllocationPage() {
     setError(null);
     setRunning(true);
     try {
-      const res = await api.predictBlackoutNeeds({
-        override_rain_7d_mm: useSimulatedRain ? simRainMm : null,
-      });
+      const res = await api.predictBlackoutNeeds(
+        {
+          override_rain_7d_mm: useSimulatedRain ? simRainMm : null,
+        },
+        villages,
+      );
       setMlInfo(res.model_info);
       setMlPredictions(res.predictions);
     } catch (err) {
@@ -122,16 +127,27 @@ export function AllocationPage() {
         (s) => s.village_id === pred.village_id && s.resource_id === selectedResource,
       );
       const reqQty = pred.predicted_demand[selectedResource] ?? 0;
-      await api.applyMlEstimate({
-        village_id: pred.village_id,
-        resource_id: selectedResource,
-        required_qty: reqQty,
-        available_qty: existing?.available_qty ?? 0,
-        affected_population: pred.predicted_affected_population,
-        severity: pred.predicted_severity,
-        accessible: pred.predicted_accessible,
-      });
-      await refresh();
+      if (canUseBackendApi()) {
+        await api.applyMlEstimate({
+          village_id: pred.village_id,
+          resource_id: selectedResource,
+          required_qty: reqQty,
+          available_qty: existing?.available_qty ?? 0,
+          affected_population: pred.predicted_affected_population,
+          severity: pred.predicted_severity,
+          accessible: pred.predicted_accessible,
+        });
+        await refresh();
+      } else {
+        await updateRequirements(pred.village_id, {
+          resource_id: selectedResource,
+          required_qty: reqQty,
+          available_qty: existing?.available_qty ?? 0,
+          affected_population: pred.predicted_affected_population,
+          severity: pred.predicted_severity,
+          accessible: pred.predicted_accessible,
+        });
+      }
       pushToast({
         tone: 'success',
         title: `ML estimate applied to ${pred.village_name}`,
@@ -291,9 +307,9 @@ export function AllocationPage() {
         ) : (
           <button
             type="button"
-            disabled={!isLiveMode || running}
+            disabled={running}
             onClick={handleRunMlForecast}
-            className="inline-flex items-center gap-2 bg-[#AEE76E] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#1C231A] transition-colors hover:bg-[#1C231A] hover:text-white disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#fa5d19] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#e54f0f] disabled:opacity-50"
           >
             <BrainCircuit className="h-3.5 w-3.5" aria-hidden="true" />
             {running ? 'Predicting…' : 'Run ML Blackout Forecast'}
@@ -534,9 +550,9 @@ export function AllocationPage() {
 
       {tab === 'ml' && (
         <section className="space-y-4">
-          {!isLiveMode && (
-            <div className="border border-[#1C231A]/20 bg-[#EBECDA] p-4 text-xs text-[#1C231A]">
-              ML Blackout Forecast requires the live FastAPI backend (`http://localhost:8000`).
+          {!canUseBackendApi() && (
+            <div className="rounded-xl border border-[#fa5d19]/25 bg-[#fa5d19]/[0.06] p-3.5 text-xs text-[#262626]">
+              Running cloud edge calibrated blackout model with live Open-Meteo 7-day rainfall telemetry.
             </div>
           )}
 

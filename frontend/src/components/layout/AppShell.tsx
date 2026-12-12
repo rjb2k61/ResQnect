@@ -172,7 +172,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       <div className="space-y-2.5 border-t border-[#ededed] bg-[#fbfbfb] p-3.5">
-        {!isLiveMode && (
+        {(isDemoMode || !isLiveMode) && (
           <div>
             <label
               htmlFor="preview-persona-switch"
@@ -183,8 +183,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             <select
               id="preview-persona-switch"
               value={
-                DEMO_PERSONAS.find((p) => p.profile.id === profile?.id)?.email ??
-                'gov@resqnect.demo'
+                DEMO_PERSONAS.find(
+                  (p) =>
+                    p.profile.id === profile?.id ||
+                    (p.profile.role === profile?.role &&
+                      p.profile.ngo_id === profile?.ngo_id &&
+                      p.profile.village_id === profile?.village_id),
+                )?.email ?? 'gov@resqnect.demo'
               }
               onChange={(e) => void signInPersona(e.target.value)}
               className="w-full rounded-lg border border-[#e6e6e6] bg-white px-2.5 py-1.5 text-xs text-[#262626] focus:border-[#fa5d19] focus:outline-none"

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
+import { api, canUseBackendApi } from '../lib/api';
 import { demoStore } from '../lib/demoStore';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
@@ -188,8 +188,9 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
   const [selectedResource, setSelectedResource] = useState<ResourceId | string>('food');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const useLiveBackend = isSupabaseConfigured && canUseBackendApi();
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>(
-    isSupabaseConfigured ? 'connecting' : 'local',
+    useLiveBackend ? 'connecting' : 'local',
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -251,7 +252,7 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (!isSupabaseConfigured || !supabase) {
+    if (!useLiveBackend || !supabase) {
       applyDemoSnapshot();
       return;
     }
@@ -321,12 +322,12 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [applyDemoSnapshot, clearState, profile]);
+  }, [applyDemoSnapshot, clearState, profile, useLiveBackend]);
 
   useEffect(() => {
     if (!profile) {
       clearState();
-      setRealtimeStatus(isSupabaseConfigured ? 'connecting' : 'local');
+      setRealtimeStatus(useLiveBackend ? 'connecting' : 'local');
       setLoading(false);
       return;
     }
@@ -334,7 +335,7 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     void refresh();
 
-    if (!isSupabaseConfigured || !supabase) {
+    if (!useLiveBackend || !supabase) {
       return;
     }
 
@@ -370,7 +371,7 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       if (timerId !== null) window.clearTimeout(timerId);
       void client.removeChannel(channel);
     };
-  }, [clearState, profile, refresh]);
+  }, [clearState, profile, refresh, useLiveBackend]);
 
   const kpis = useMemo<ResourceKpis>(() => {
     const resourceStatuses = statuses.filter((s) => s.resource_id === selectedResource);
@@ -418,7 +419,7 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
 
   const updateRequirements = useCallback(
     async (villageId: string, body: RequirementUpdatePayload) => {
-      if (!isSupabaseConfigured) {
+      if (!useLiveBackend) {
         demoStore.updateRequirements(villageId, body, requireProfile());
         applyDemoSnapshot();
         return;
@@ -426,12 +427,12 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       await api.updateRequirements(villageId, body);
       await refresh();
     },
-    [applyDemoSnapshot, refresh, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile, useLiveBackend],
   );
 
   const updateInventory = useCallback(
     async (resourceId: string, availableQty: number) => {
-      if (!isSupabaseConfigured) {
+      if (!useLiveBackend) {
         demoStore.updateInventory(resourceId, availableQty, requireProfile());
         applyDemoSnapshot();
         return;
@@ -439,12 +440,12 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       await api.updateInventory(resourceId, availableQty);
       await refresh();
     },
-    [applyDemoSnapshot, refresh, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile, useLiveBackend],
   );
 
   const reserveShipment = useCallback(
     async (body: ShipmentCreatePayload) => {
-      if (!isSupabaseConfigured) {
+      if (!useLiveBackend) {
         const id = demoStore.createShipment(body, requireProfile());
         applyDemoSnapshot();
         return id;
@@ -453,12 +454,12 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       await refresh();
       return res.shipment_id;
     },
-    [applyDemoSnapshot, refresh, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile, useLiveBackend],
   );
 
   const dispatchShipment = useCallback(
     async (shipmentId: number) => {
-      if (!isSupabaseConfigured) {
+      if (!useLiveBackend) {
         demoStore.dispatchShipment(shipmentId, requireProfile());
         applyDemoSnapshot();
         return;
@@ -466,12 +467,12 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       await api.dispatchShipment(shipmentId);
       await refresh();
     },
-    [applyDemoSnapshot, refresh, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile, useLiveBackend],
   );
 
   const cancelShipment = useCallback(
     async (shipmentId: number) => {
-      if (!isSupabaseConfigured) {
+      if (!useLiveBackend) {
         demoStore.cancelShipment(shipmentId, requireProfile());
         applyDemoSnapshot();
         return;
@@ -479,12 +480,12 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       await api.cancelShipment(shipmentId);
       await refresh();
     },
-    [applyDemoSnapshot, refresh, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile, useLiveBackend],
   );
 
   const confirmDelivery = useCallback(
     async (shipmentId: number) => {
-      if (!isSupabaseConfigured) {
+      if (!useLiveBackend) {
         demoStore.confirmDelivery(shipmentId, requireProfile());
         applyDemoSnapshot();
         return;
@@ -492,26 +493,32 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       await api.confirmDelivery(shipmentId);
       await refresh();
     },
-    [applyDemoSnapshot, refresh, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile, useLiveBackend],
   );
 
-  const requestAllocation = useCallback(async (resourceId: string) => {
-    if (!isSupabaseConfigured) {
-      return demoStore.previewAllocation(resourceId);
-    }
-    return api.allocate(resourceId);
-  }, []);
+  const requestAllocation = useCallback(
+    async (resourceId: string) => {
+      if (!useLiveBackend) {
+        return demoStore.previewAllocation(resourceId);
+      }
+      return api.allocate(resourceId);
+    },
+    [useLiveBackend],
+  );
 
-  const requestRedistribution = useCallback(async (resourceId: string) => {
-    if (!isSupabaseConfigured) {
-      return demoStore.previewRedistribution(resourceId);
-    }
-    return api.redistribute(resourceId);
-  }, []);
+  const requestRedistribution = useCallback(
+    async (resourceId: string) => {
+      if (!useLiveBackend) {
+        return demoStore.previewRedistribution(resourceId);
+      }
+      return api.redistribute(resourceId);
+    },
+    [useLiveBackend],
+  );
 
   const approveTransfer = useCallback(
     async (body: TransferCreatePayload) => {
-      if (!isSupabaseConfigured) {
+      if (!useLiveBackend) {
         const id = demoStore.approveTransfer(body, requireProfile());
         applyDemoSnapshot();
         return id;
@@ -520,12 +527,12 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       await refresh();
       return res.transfer_id;
     },
-    [applyDemoSnapshot, refresh, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile, useLiveBackend],
   );
 
   const confirmTransfer = useCallback(
     async (transferId: number) => {
-      if (!isSupabaseConfigured) {
+      if (!useLiveBackend) {
         demoStore.confirmTransfer(transferId, requireProfile());
         applyDemoSnapshot();
         return;
@@ -533,18 +540,18 @@ export function ReliefDataProvider({ children }: { children: ReactNode }) {
       await api.confirmTransfer(transferId);
       await refresh();
     },
-    [applyDemoSnapshot, refresh, requireProfile],
+    [applyDemoSnapshot, refresh, requireProfile, useLiveBackend],
   );
 
   const resetDemo = useCallback(async () => {
-    if (!isSupabaseConfigured) {
+    if (!useLiveBackend) {
       demoStore.resetDemo(requireProfile());
       applyDemoSnapshot();
       return;
     }
     await api.resetDemo();
     await refresh();
-  }, [applyDemoSnapshot, refresh, requireProfile]);
+  }, [applyDemoSnapshot, refresh, requireProfile, useLiveBackend]);
 
   return (
     <ReliefDataContext.Provider
