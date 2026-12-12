@@ -100,6 +100,70 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (parsed ?? {}) as T;
 }
 
+function canUseBackendApi(): boolean {
+  if (typeof window === 'undefined') return true;
+  const host = window.location.hostname;
+  const isRemoteHost = host !== 'localhost' && host !== '127.0.0.1';
+  const pointsToLocalhost =
+    API_BASE_URL.includes('localhost') || API_BASE_URL.includes('127.0.0.1');
+  return !(isRemoteHost && pointsToLocalhost);
+}
+
+function haversineKm(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number },
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = toRad(b.longitude - a.longitude);
+  const lat1 = toRad(a.latitude);
+  const lat2 = toRad(b.latitude);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+async function fetchOsrmRoute(
+  origin: { latitude: number; longitude: number },
+  destination: { latitude: number; longitude: number },
+  profile: 'driving-car' | 'driving-hgv',
+): Promise<RouteResult> {
+  const url = `https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson`;
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    throw new Error(`OSRM returned HTTP ${resp.status}`);
+  }
+  const data = (await resp.json()) as {
+    routes?: Array<{
+      distance?: number;
+      duration?: number;
+      geometry?: { coordinates?: number[][] };
+    }>;
+  };
+  const route = data.routes?.[0];
+  const coords = route?.geometry?.coordinates ?? [];
+  if (!route || coords.length < 2) {
+    throw new Error('OSRM returned no route geometry');
+  }
+  const geometry: [number, number][] = coords
+    .filter((c) => c.length >= 2)
+    .map((c) => [Number(c[1]), Number(c[0])]);
+  return {
+    source: 'osrm-openstreetmap',
+    is_verified_road_route: true,
+    profile,
+    distance_km: Math.round(((route.distance ?? 0) / 1000) * 100) / 100,
+    duration_minutes: Math.round(((route.duration ?? 0) / 60) * 10) / 10,
+    geometry,
+    fetched_at: new Date().toISOString(),
+    freshness_seconds: 0,
+    cached: false,
+    safety_warning:
+      'OpenStreetMap (OSRM) road route — confirm road passability during active flood conditions.',
+  };
+}
+
 export const api = {
   updateRequirements(villageId: string, body: RequirementUpdatePayload) {
     return request<{ ok: boolean; village_id: string; resource_id: string }>(
@@ -197,28 +261,161 @@ export const api = {
   },
 
   async getWeather(lat = 26.21, lon = 92.37): Promise<WeatherReport> {
-    const resp = await fetch(`${API_BASE_URL}/weather?lat=${lat}&lon=${lon}`);
-    if (!resp.ok) throw new ApiError(resp.status, 'Unable to load weather telemetry.');
-    return (await resp.json()) as WeatherReport;
+    if (canUseBackendApi()) {
+      try {
+        const resp = await fetch(`${API_BASE_URL}/weather?lat=${lat}&lon=${lon}`);
+        if (resp.ok) return (await resp.json()) as WeatherReport;
+      } catch {
+        // Fall through to direct Open-Meteo HTTPS query
+      }
+    }
+    const omResp = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,rain,wind_speed_10m,weather_code&hourly=precipitation_probability&timezone=Asia/Kolkata&forecast_days=1`,
+    );
+    if (!omResp.ok) throw new ApiError(omResp.status, 'Unable to load weather telemetry.');
+    const om = (await omResp.json()) as {
+      current?: {
+        time?: string;
+        temperature_2m?: number;
+        relative_humidity_2m?: number;
+        precipitation?: number;
+        rain?: number;
+        wind_speed_10m?: number;
+        weather_code?: number;
+      };
+      hourly?: { precipitation_probability?: number[] };
+    };
+    const cur = om.current ?? {};
+    const rainMm = Number(cur.rain ?? cur.precipitation ?? 0);
+    const maxProb = Math.max(0, ...(om.hourly?.precipitation_probability?.slice(0, 6) ?? [0]));
+    const advisory =
+      rainMm >= 20
+        ? 'Heavy rainfall active — high flood & road-cutoff risk.'
+        : rainMm > 0 || maxProb >= 50
+          ? 'Active rain or high short-term precipitation probability.'
+          : 'Dry conditions currently — monitor upstream river gauges.';
+    return {
+      available: true,
+      source: 'open-meteo',
+      latitude: lat,
+      longitude: lon,
+      fetched_at: new Date().toISOString(),
+      event_time: cur.time ?? null,
+      freshness_seconds: 0,
+      stale: false,
+      cached: false,
+      temperature_c: cur.temperature_2m ?? null,
+      humidity_pct: cur.relative_humidity_2m ?? null,
+      precipitation_mm: cur.precipitation ?? 0,
+      rain_mm: rainMm,
+      wind_speed_kmh: cur.wind_speed_10m ?? null,
+      weather_code: cur.weather_code ?? null,
+      next_6h_precip_probability_pct: maxProb,
+      flood_risk_advisory: advisory,
+      error: null,
+    };
   },
 
   async getDisasters(lat = 26.21, lon = 92.37, radiusKm = 500): Promise<DisastersFeed> {
-    const resp = await fetch(
-      `${API_BASE_URL}/disasters?lat=${lat}&lon=${lon}&radius_km=${radiusKm}`,
+    if (canUseBackendApi()) {
+      try {
+        const resp = await fetch(
+          `${API_BASE_URL}/disasters?lat=${lat}&lon=${lon}&radius_km=${radiusKm}`,
+        );
+        if (resp.ok) return (await resp.json()) as DisastersFeed;
+      } catch {
+        // Fall through to direct USGS HTTPS feed
+      }
+    }
+    const usgsResp = await fetch(
+      'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson',
     );
-    if (!resp.ok) throw new ApiError(resp.status, 'Unable to load disaster feeds.');
-    return (await resp.json()) as DisastersFeed;
+    if (!usgsResp.ok) throw new ApiError(usgsResp.status, 'Unable to load disaster feeds.');
+    const gj = (await usgsResp.json()) as {
+      features?: Array<{
+        id?: string;
+        properties?: { mag?: number; place?: string; time?: number; url?: string };
+        geometry?: { coordinates?: number[] };
+      }>;
+    };
+    const events = (gj.features ?? [])
+      .map((f) => {
+        const coords = f.geometry?.coordinates ?? [];
+        const evLon = Number(coords[0]);
+        const evLat = Number(coords[1]);
+        const dist = haversineKm({ latitude: lat, longitude: lon }, { latitude: evLat, longitude: evLon });
+        return {
+          id: String(f.id ?? 'usgs'),
+          source: 'usgs',
+          category: 'earthquake',
+          title: f.properties?.place ?? 'Regional seismic event',
+          magnitude: f.properties?.mag !== undefined ? Number(f.properties.mag.toFixed(1)) : null,
+          latitude: evLat,
+          longitude: evLon,
+          distance_km: Math.round(dist * 10) / 10,
+          event_time: f.properties?.time ? new Date(f.properties.time).toISOString() : null,
+          url: f.properties?.url ?? null,
+        };
+      })
+      .filter((e) => Number.isFinite(e.distance_km) && e.distance_km <= radiusKm)
+      .sort((a, b) => a.distance_km - b.distance_km)
+      .slice(0, 25);
+    return {
+      available: true,
+      sources: ['usgs'],
+      fetched_at: new Date().toISOString(),
+      freshness_seconds: 0,
+      stale: false,
+      cached: false,
+      radius_km: radiusKm,
+      count: events.length,
+      events,
+      disclaimer:
+        'External hazard feeds are informational only; hotspots and seismic events do not replace local ground verification.',
+      error: null,
+    };
   },
 
-  computeRoute(
+  async computeRoute(
     origin: { latitude: number; longitude: number },
     destination: { latitude: number; longitude: number },
     profile: 'driving-car' | 'driving-hgv' = 'driving-car',
-  ) {
-    return request<RouteResult>('/routes', {
-      method: 'POST',
-      body: JSON.stringify({ origin, destination, profile }),
-    });
+  ): Promise<RouteResult> {
+    if (canUseBackendApi()) {
+      try {
+        const backendRoute = await request<RouteResult>('/routes', {
+          method: 'POST',
+          body: JSON.stringify({ origin, destination, profile }),
+        });
+        if (backendRoute.is_verified_road_route) {
+          return backendRoute;
+        }
+      } catch {
+        // Fall through to OSRM OpenStreetMap routing
+      }
+    }
+
+    try {
+      return await fetchOsrmRoute(origin, destination, profile);
+    } catch {
+      const straightKm = Math.round(haversineKm(origin, destination) * 100) / 100;
+      return {
+        source: 'haversine_straight_line',
+        is_verified_road_route: false,
+        profile,
+        distance_km: straightKm,
+        duration_minutes: null,
+        geometry: [
+          [origin.latitude, origin.longitude],
+          [destination.latitude, destination.longitude],
+        ],
+        fetched_at: new Date().toISOString(),
+        freshness_seconds: 0,
+        cached: false,
+        safety_warning:
+          'Straight-line estimate only — NOT a verified road route (routing service unavailable).',
+      };
+    }
   },
 
   async getMlModelInfo(): Promise<MlModelInfo> {

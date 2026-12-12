@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import L from 'leaflet';
-import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer } from 'react-leaflet';
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
 import { Box, Eye, EyeOff, Layers, RotateCcw } from 'lucide-react';
 import type {
   DisasterEvent,
@@ -161,6 +161,18 @@ interface DisasterMapProps {
   disasters?: DisasterEvent[];
 }
 
+function FitRouteBounds({ routeResult }: { routeResult?: RouteResult | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!routeResult || routeResult.geometry.length < 2) return;
+    const bounds = L.latLngBounds(routeResult.geometry);
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [48, 48], maxZoom: 13 });
+    }
+  }, [map, routeResult]);
+  return null;
+}
+
 export function DisasterMap({
   villages,
   ngos,
@@ -317,33 +329,44 @@ export function DisasterMap({
             className="z-0 h-full w-full"
           >
             <TileLayer attribution={activeBasemap.attribution} url={activeBasemap.url} />
+            <FitRouteBounds routeResult={routeResult} />
 
             {routeResult && routeResult.geometry.length >= 2 && (
-              <Polyline
-                positions={routeResult.geometry}
-                pathOptions={{
-                  color: routeResult.is_verified_road_route ? '#262626' : '#eb3424',
-                  weight: 4,
-                  dashArray: routeResult.is_verified_road_route ? undefined : '8 6',
-                }}
-              >
-                <Popup>
-                  <div className="min-w-52 space-y-1.5 text-xs text-[#262626]">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#666666]">
-                      {routeResult.source}
-                    </p>
-                    <p className="font-semibold text-[#262626]">
-                      {routeResult.distance_km} km
-                      {routeResult.duration_minutes !== null
-                        ? ` • ~${routeResult.duration_minutes} min`
-                        : ''}
-                    </p>
-                    <p className="text-[11px] leading-snug text-[#666666]">
-                      {routeResult.safety_warning}
-                    </p>
-                  </div>
-                </Popup>
-              </Polyline>
+              <>
+                <Polyline
+                  positions={routeResult.geometry}
+                  pathOptions={{
+                    color: '#ffffff',
+                    weight: 8,
+                    opacity: 0.9,
+                  }}
+                />
+                <Polyline
+                  positions={routeResult.geometry}
+                  pathOptions={{
+                    color: routeResult.is_verified_road_route ? '#fa5d19' : '#eb3424',
+                    weight: 4.5,
+                    dashArray: routeResult.is_verified_road_route ? undefined : '8 6',
+                  }}
+                >
+                  <Popup>
+                    <div className="min-w-52 space-y-1.5 text-xs text-[#262626]">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#fa5d19]">
+                        {routeResult.source}
+                      </p>
+                      <p className="font-semibold text-[#262626]">
+                        {routeResult.distance_km} km
+                        {routeResult.duration_minutes !== null
+                          ? ` • ~${routeResult.duration_minutes} min`
+                          : ''}
+                      </p>
+                      <p className="text-[11px] leading-snug text-[#666666]">
+                        {routeResult.safety_warning}
+                      </p>
+                    </div>
+                  </Popup>
+                </Polyline>
+              </>
             )}
 
             {disasters.map((ev) => (

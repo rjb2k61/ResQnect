@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CloudRain, Compass, RefreshCw, Route } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { useReliefData } from '../hooks/useReliefData';
 import { api } from '../lib/api';
 import { DisasterMap } from '../components/map/DisasterMap';
@@ -15,7 +14,6 @@ const LEGEND_ITEMS: { band: PriorityBand; label: string; dotClass: string }[] = 
 ];
 
 export function DisasterMapPage() {
-  const { isLiveMode } = useAuth();
   const { villages, ngos, statuses, priorities, selectedResource } = useReliefData();
   const [selectedVillageId, setSelectedVillageId] = useState<string | null>(null);
 
@@ -42,7 +40,6 @@ export function DisasterMapPage() {
   }, [villages, routeVillageId]);
 
   const loadTelemetry = useCallback(async () => {
-    if (!isLiveMode) return;
     setIntelLoading(true);
     try {
       const [w, d] = await Promise.all([
@@ -54,7 +51,7 @@ export function DisasterMapPage() {
     } finally {
       setIntelLoading(false);
     }
-  }, [isLiveMode]);
+  }, []);
 
   useEffect(() => {
     void loadTelemetry();
@@ -119,33 +116,26 @@ export function DisasterMapPage() {
 
       {/* Live Field Telemetry & Route Preview Strip */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="border border-[#1C231A]/20 bg-white p-4 text-xs">
-          <div className="flex items-center justify-between border-b border-[#1C231A]/15 pb-2.5">
-            <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.1em] text-[#1C231A]">
-              <CloudRain className="h-4 w-4" aria-hidden="true" />
+        <div className="fc-card p-4 text-xs">
+          <div className="flex items-center justify-between border-b border-[#ededed] pb-2.5">
+            <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.08em] text-[#262626]">
+              <CloudRain className="h-4 w-4 text-[#fa5d19]" aria-hidden="true" />
               Live Weather &amp; Hazard Feeds
             </span>
-            {isLiveMode && (
-              <button
-                type="button"
-                onClick={() => void loadTelemetry()}
-                disabled={intelLoading}
-                className="inline-flex items-center gap-1 border border-[#1C231A]/25 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-[#1C231A] hover:bg-[#EBECDA]"
-              >
-                <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                {intelLoading ? 'Syncing…' : 'Refresh'}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void loadTelemetry()}
+              disabled={intelLoading}
+              className="inline-flex items-center gap-1 rounded-md border border-[#e6e6e6] bg-[#f9f9f9] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-[#262626] transition-colors hover:border-[#fa5d19]"
+            >
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              {intelLoading ? 'Syncing…' : 'Refresh'}
+            </button>
           </div>
 
-          {!isLiveMode ? (
-            <p className="mt-3 text-[#5C635A]">
-              Offline demo mode active — connect the live backend to stream Open-Meteo weather and
-              USGS seismic feeds.
-            </p>
-          ) : weather ? (
+          {weather ? (
             <div className="mt-3 space-y-2">
-              <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-[#1C231A]">
+              <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-[#262626]">
                 <span>Temp: {weather.temperature_c ?? '—'}°C</span>
                 <span>Rain: {weather.rain_mm ?? 0} mm</span>
                 <span>Wind: {weather.wind_speed_kmh ?? '—'} km/h</span>
@@ -153,8 +143,8 @@ export function DisasterMapPage() {
                   USGS Events (500km): {disasters?.available ? disasters.count : 'Unavailable'}
                 </span>
               </div>
-              <p className="text-[#5C635A]">{weather.flood_risk_advisory}</p>
-              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C635A]">
+              <p className="text-[#666666]">{weather.flood_risk_advisory}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#666666]">
                 Source: {weather.source}
                 {disasters?.sources ? ` + ${disasters.sources.join(', ')}` : ''} • Fetched{' '}
                 {new Date(weather.fetched_at).toLocaleTimeString()}
@@ -162,20 +152,20 @@ export function DisasterMapPage() {
               </p>
             </div>
           ) : (
-            <p className="mt-3 text-[#5C635A]">
+            <p className="mt-3 text-[#666666]">
               {intelLoading ? 'Loading regional weather and seismic feeds…' : 'Feed unavailable.'}
             </p>
           )}
         </div>
 
-        <div className="border border-[#1C231A]/20 bg-white p-4 text-xs">
-          <div className="flex items-center justify-between border-b border-[#1C231A]/15 pb-2.5">
-            <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.1em] text-[#1C231A]">
-              <Route className="h-4 w-4" aria-hidden="true" />
+        <div className="fc-card p-4 text-xs">
+          <div className="flex items-center justify-between border-b border-[#ededed] pb-2.5">
+            <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.08em] text-[#262626]">
+              <Route className="h-4 w-4 text-[#fa5d19]" aria-hidden="true" />
               Dispatch Route Preview
             </span>
             {routeResult && (
-              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C635A]">
+              <span className="rounded bg-[#fa5d19]/10 px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#fa5d19]">
                 {routeResult.source}
               </span>
             )}
@@ -186,7 +176,7 @@ export function DisasterMapPage() {
               aria-label="Origin NGO depot"
               value={routeNgoId}
               onChange={(e) => setRouteNgoId(e.target.value)}
-              className="border border-[#1C231A]/30 bg-white px-2.5 py-1.5 text-xs text-[#1C231A]"
+              className="rounded-lg border border-[#e6e6e6] bg-[#f9f9f9] px-2.5 py-1.5 text-xs text-[#262626] focus:border-[#fa5d19] focus:outline-none"
             >
               {ngos.map((n) => (
                 <option key={n.id} value={n.id}>
@@ -194,12 +184,12 @@ export function DisasterMapPage() {
                 </option>
               ))}
             </select>
-            <span className="font-mono text-[#5C635A]">→</span>
+            <span className="font-mono text-[#666666]">→</span>
             <select
               aria-label="Destination village"
               value={routeVillageId}
               onChange={(e) => setRouteVillageId(e.target.value)}
-              className="border border-[#1C231A]/30 bg-white px-2.5 py-1.5 text-xs text-[#1C231A]"
+              className="rounded-lg border border-[#e6e6e6] bg-[#f9f9f9] px-2.5 py-1.5 text-xs text-[#262626] focus:border-[#fa5d19] focus:outline-none"
             >
               {villages.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -209,25 +199,25 @@ export function DisasterMapPage() {
             </select>
             <button
               type="button"
-              disabled={!isLiveMode || routing}
+              disabled={routing || ngos.length === 0 || villages.length === 0}
               onClick={handleComputeRoute}
-              className="inline-flex items-center gap-1.5 bg-[#AEE76E] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#1C231A] transition-colors hover:bg-[#1C231A] hover:text-white disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#fa5d19] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#e54f0f] disabled:opacity-50"
             >
               <Compass className="h-3.5 w-3.5" aria-hidden="true" />
               {routing ? 'Routing…' : 'Compute Route'}
             </button>
           </div>
 
-          {routeError && <p className="mt-2 text-[#EF2D11]">{routeError}</p>}
+          {routeError && <p className="mt-2 text-[#eb3424]">{routeError}</p>}
           {routeResult && (
-            <div className="mt-2.5 border-t border-[#1C231A]/15 pt-2">
-              <p className="font-mono text-[11px] font-semibold text-[#1C231A]">
+            <div className="mt-2.5 border-t border-[#ededed] pt-2">
+              <p className="font-mono text-[11px] font-semibold text-[#262626]">
                 {routeResult.distance_km} km
                 {routeResult.duration_minutes !== null
                   ? ` • ~${routeResult.duration_minutes} min`
                   : ''}
               </p>
-              <p className="mt-0.5 text-[11px] text-[#5C635A]">{routeResult.safety_warning}</p>
+              <p className="mt-0.5 text-[11px] text-[#666666]">{routeResult.safety_warning}</p>
             </div>
           )}
         </div>
@@ -248,9 +238,9 @@ export function DisasterMapPage() {
           />
         </div>
 
-        <aside className="space-y-3 border border-[#1C231A]/20 bg-white p-4">
-          <div className="border-b border-[#1C231A]/15 pb-3">
-            <h2 className="font-display text-xl font-medium uppercase leading-none text-[#141310]">
+        <aside className="fc-card space-y-3 p-4">
+          <div className="border-b border-[#ededed] pb-3">
+            <h2 className="text-base font-semibold tracking-tight text-[#262626]">
               Village Readiness ({selectedResource})
             </h2>
           </div>
@@ -265,24 +255,22 @@ export function DisasterMapPage() {
                   key={v.id}
                   type="button"
                   onClick={() => setSelectedVillageId(v.id)}
-                  className={`w-full border p-3 text-left text-xs transition-colors ${
+                  className={`w-full rounded-xl border p-3 text-left text-xs transition-colors ${
                     active
-                      ? 'border-[#1C231A] bg-[#AEE76E]'
-                      : 'border-[#1C231A]/20 bg-white hover:bg-[#EBECDA]'
+                      ? 'border-[#fa5d19] bg-[#fa5d19]/[0.08]'
+                      : 'border-[#ededed] bg-[#fbfbfb] hover:border-[#d4d4d4]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold uppercase tracking-[0.04em] text-[#1C231A]">
-                      {v.name}
-                    </span>
+                    <span className="font-semibold text-[#262626]">{v.name}</span>
                     <StatusBadge status={band} />
                   </div>
-                  <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-[11px] text-[#5C635A] tabular-nums">
+                  <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-[11px] text-[#666666] tabular-nums">
                     <span>Req: {st?.required_qty ?? 0}</span>
-                    <span className="font-medium text-[#18271B]">
+                    <span className="font-medium text-[#1d7236]">
                       Avail: {st?.available_qty ?? 0}
                     </span>
-                    <span className="font-medium text-[#1C231A]">
+                    <span className="font-medium text-[#262626]">
                       Inc: {st?.incoming_qty ?? 0}
                     </span>
                   </div>
