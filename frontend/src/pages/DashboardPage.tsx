@@ -6,6 +6,7 @@ import {
   Building2,
   CheckCircle2,
   MapPin,
+  Radio,
   Search,
   ShieldAlert,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ import { useRevealObserver } from '../hooks/useScrollAnimation';
 import type { PriorityBand } from '../types/db';
 import { KpiCard } from '../components/ui/KpiCard';
 import { StatusBadge } from '../components/ui/StatusBadge';
+import { ReliefGlobe3D } from '../components/three/ReliefGlobe3D';
 
 const BAND_FILTERS: ('all' | PriorityBand)[] = [
   'all',
@@ -87,7 +89,7 @@ export function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="border border-[#1C231A]/20 bg-white p-10 text-center font-mono text-xs uppercase tracking-[0.12em] text-[#5C635A]">
+      <div className="fc-card p-10 text-center font-mono text-xs uppercase tracking-[0.12em] text-[#666666]">
         Loading live coordination telemetry…
       </div>
     );
@@ -95,7 +97,58 @@ export function DashboardPage() {
 
   return (
     <div ref={containerRef} className="space-y-6">
-      <div data-reveal="" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Live 3D Relief Network Banner */}
+      <section
+        data-reveal=""
+        className="blueprint-grid grid items-center gap-6 overflow-hidden rounded-2xl border border-[#e6e6e6] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] lg:grid-cols-12"
+      >
+        <div className="space-y-3 lg:col-span-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fa5d19]/30 bg-[#fa5d19]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#fa5d19]">
+              <Radio className="h-3 w-3" aria-hidden="true" />
+              [ 200 OK · LIVE TOPOLOGY ]
+            </span>
+            <span className="rounded-full border border-[#e6e6e6] bg-white px-2.5 py-0.5 font-mono text-[11px] text-[#666666]">
+              RESOURCE: {selectedResource.toUpperCase()}
+            </span>
+          </div>
+
+          <h2 className="text-2xl font-semibold tracking-tight text-[#262626] sm:text-3xl">
+            Active Relief Corridor &{' '}
+            <span className="text-[#fa5d19]">3D Dispatch Network</span>
+          </h2>
+
+          <p className="max-w-xl text-sm leading-relaxed text-[#666666]">
+            Tracking <strong className="text-[#262626]">{kpis.affectedVillages}</strong> affected
+            villages and <strong className="text-[#262626]">{kpis.activeNgos}</strong> active NGO
+            hubs. Current fulfillment stands at{' '}
+            <strong className="font-mono text-[#fa5d19]">{kpis.fulfillmentPct.toFixed(1)}%</strong>.
+          </p>
+
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <Link
+              to="/allocate"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#fa5d19] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#e54f0f]"
+            >
+              <span>Run Smart Allocation</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/map"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6e6e6] bg-white px-4 py-2 text-xs font-medium text-[#262626] transition-colors hover:bg-[#f9f9f9]"
+            >
+              <span>Open Geospatial Map</span>
+            </Link>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#ededed] bg-[#fbfbfb] p-2 lg:col-span-5">
+          <ReliefGlobe3D heightClass="h-[210px] sm:h-[230px]" compact activeMode="allocate" />
+        </div>
+      </section>
+
+      {/* KPI Cards */}
+      <div data-reveal="" className="reveal-delay-1 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Affected Villages"
           value={kpis.affectedVillages}
@@ -126,21 +179,25 @@ export function DashboardPage() {
         />
       </div>
 
+      {/* Main Ledger + Sidebar */}
       <div className="grid gap-6 xl:grid-cols-3">
-        <section data-reveal="" className="reveal-delay-1 xl:col-span-2 border border-[#1C231A]/20 bg-white">
-          <div className="space-y-4 border-b border-[#1C231A]/20 p-5">
+        <section
+          data-reveal=""
+          className="fc-card reveal-delay-2 xl:col-span-2 overflow-hidden"
+        >
+          <div className="space-y-4 border-b border-[#ededed] p-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="font-display text-2xl font-medium uppercase leading-none text-[#141310]">
+                <h2 className="text-lg font-semibold tracking-tight text-[#262626]">
                   Village Resource Coverage ({selectedResource})
                 </h2>
-                <p className="mt-1.5 text-xs text-[#5C635A]">
+                <p className="mt-1 text-xs text-[#666666]">
                   Live view from{' '}
-                  <code className="border border-[#1C231A]/15 bg-[#EBECDA] px-1 font-mono text-[11px] text-[#1C231A]">
+                  <code className="rounded border border-[#e6e6e6] bg-[#f9f9f9] px-1.5 py-0.5 font-mono text-[11px] text-[#262626]">
                     village_resource_status
                   </code>{' '}
                   and{' '}
-                  <code className="border border-[#1C231A]/15 bg-[#EBECDA] px-1 font-mono text-[11px] text-[#1C231A]">
+                  <code className="rounded border border-[#e6e6e6] bg-[#f9f9f9] px-1.5 py-0.5 font-mono text-[11px] text-[#262626]">
                     village_priority
                   </code>
                 </p>
@@ -148,7 +205,7 @@ export function DashboardPage() {
 
               <div className="relative">
                 <Search
-                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#5C635A]"
+                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#666666]"
                   aria-hidden="true"
                 />
                 <input
@@ -157,7 +214,7 @@ export function DashboardPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search village…"
-                  className="w-48 border border-[#1C231A]/30 bg-white py-1.5 pr-2.5 pl-8 text-xs text-[#1C231A] placeholder:text-[#5C635A] focus:border-[#1C231A] focus:outline-none"
+                  className="w-48 rounded-lg border border-[#e6e6e6] bg-[#f9f9f9] py-1.5 pr-2.5 pl-8 text-xs text-[#262626] placeholder:text-[#666666] focus:border-[#fa5d19] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -171,10 +228,10 @@ export function DashboardPage() {
                     key={band}
                     type="button"
                     onClick={() => setBandFilter(band)}
-                    className={`inline-flex items-center gap-2 border px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.1em] transition-colors ${
+                    className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] transition-colors ${
                       active
-                        ? 'border-[#1C231A] bg-[#1C231A] text-white'
-                        : 'border-[#1C231A]/20 bg-white text-[#1C231A] hover:bg-[#EBECDA]'
+                        ? 'border-[#262626] bg-[#262626] text-white'
+                        : 'border-[#e6e6e6] bg-white text-[#262626] hover:bg-[#f9f9f9]'
                     }`}
                   >
                     <span>{band}</span>
@@ -187,7 +244,7 @@ export function DashboardPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#1C231A]/20 bg-[#EBECDA]/55 text-[10px] font-medium uppercase tracking-[0.12em] text-[#5C635A]">
+              <thead className="border-b border-[#ededed] bg-[#fbfbfb] font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[#666666]">
                 <tr>
                   <th className="px-4 py-3">Village</th>
                   <th className="px-3 py-3 text-right">Required</th>
@@ -199,10 +256,10 @@ export function DashboardPage() {
                   <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1C231A]/12">
+              <tbody className="divide-y divide-[#ededed]">
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-[#5C635A]">
+                    <td colSpan={8} className="px-4 py-10 text-center text-[#666666]">
                       No village requirements match this filter.
                     </td>
                   </tr>
@@ -217,45 +274,45 @@ export function DashboardPage() {
                         ? Math.min(100 - availPct, (100 * r.incoming_qty) / r.required_qty)
                         : 0;
                     return (
-                      <tr key={r.village_id} className="transition-colors hover:bg-[#EBECDA]/65">
-                        <td className="px-4 py-3.5 font-medium uppercase tracking-[0.04em] text-[#1C231A]">
+                      <tr key={r.village_id} className="transition-colors hover:bg-[#f9f9f9]">
+                        <td className="px-4 py-3.5 font-medium text-[#262626]">
                           {r.village_name}
                         </td>
-                        <td className="px-3 py-3.5 text-right font-mono tabular-nums text-[#5C635A]">
+                        <td className="px-3 py-3.5 text-right font-mono tabular-nums text-[#666666]">
                           {r.required_qty.toLocaleString()}
                         </td>
-                        <td className="px-3 py-3.5 text-right font-mono tabular-nums font-medium text-[#18271B]">
+                        <td className="px-3 py-3.5 text-right font-mono tabular-nums font-medium text-[#262626]">
                           {r.available_qty.toLocaleString()}
                         </td>
-                        <td className="px-3 py-3.5 text-right font-mono tabular-nums text-[#1C231A]">
+                        <td className="px-3 py-3.5 text-right font-mono tabular-nums text-[#262626]">
                           {r.incoming_qty.toLocaleString()}
                         </td>
                         <td className="px-3 py-3.5 min-w-32">
-                          <div className="flex h-2 w-full overflow-hidden border border-[#1C231A]/15 bg-[#EBECDA]">
+                          <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#ededed]">
                             <div
-                              className="h-full bg-[#AEE76E]"
+                              className="h-full bg-[#fa5d19]"
                               style={{ width: `${availPct}%` }}
                             />
                             <div
-                              className="h-full bg-[#A6C0DA]"
+                              className="h-full bg-[#2a6dfb]"
                               style={{ width: `${incPct}%` }}
                             />
                           </div>
                         </td>
                         <td className="px-3 py-3.5 text-right font-mono tabular-nums">
                           {r.surplus_qty > 0 ? (
-                            <span className="font-medium text-[#18271B]">
+                            <span className="font-medium text-[#1d7236]">
                               +{r.surplus_qty} surplus
                             </span>
                           ) : r.shortage_qty > 0 ? (
-                            <span className="font-medium text-[#EF2D11]">
+                            <span className="font-medium text-[#eb3424]">
                               -{r.shortage_qty} short
                             </span>
                           ) : (
-                            <span className="text-[#5C635A]">0</span>
+                            <span className="text-[#666666]">0</span>
                           )}
                         </td>
-                        <td className="px-3 py-3.5 text-right font-mono tabular-nums font-semibold text-[#1C231A]">
+                        <td className="px-3 py-3.5 text-right font-mono tabular-nums font-semibold text-[#262626]">
                           {r.score.toFixed(1)}
                         </td>
                         <td className="px-4 py-3.5">
@@ -270,22 +327,20 @@ export function DashboardPage() {
           </div>
         </section>
 
-        <aside data-reveal="" className="reveal-delay-2 space-y-5">
-          <div className="border border-[#1C231A]/20 bg-white p-5">
-            <div className="flex items-center justify-between border-b border-[#1C231A]/15 pb-3">
-              <h2 className="font-display text-xl font-medium uppercase leading-none text-[#141310]">
-                Urgent Needs
-              </h2>
+        <aside data-reveal="" className="reveal-delay-3 space-y-5">
+          <div className="fc-card p-5">
+            <div className="flex items-center justify-between border-b border-[#ededed] pb-3">
+              <h2 className="text-base font-semibold text-[#262626]">Urgent Needs</h2>
               <Link
                 to="/allocate"
-                className="group inline-flex items-center gap-1 bg-[#AEE76E] px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.1em] text-[#1C231A] transition-colors hover:bg-[#1C231A] hover:text-white"
+                className="group inline-flex items-center gap-1 rounded-lg bg-[#fa5d19]/10 px-2.5 py-1 text-[11px] font-semibold text-[#fa5d19] transition-colors hover:bg-[#fa5d19] hover:text-white"
               >
                 Run optimizer <ArrowRight className="arrow-shift h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
             <div className="mt-4 space-y-2.5">
               {topUrgent.length === 0 ? (
-                <p className="border border-[#1C231A]/15 bg-[#AEE76E]/35 p-3 text-xs text-[#1C231A]">
+                <p className="rounded-lg border border-[#42c366]/30 bg-[#42c366]/10 p-3 text-xs text-[#262626]">
                   All shortages for {selectedResource} are either fulfilled or covered by incoming
                   shipments.
                 </p>
@@ -293,13 +348,11 @@ export function DashboardPage() {
                 topUrgent.map((item) => (
                   <div
                     key={item.village_id}
-                    className="flex items-center justify-between border border-[#1C231A]/15 bg-[#EBECDA]/35 p-3 text-xs transition-colors hover:border-[#1C231A]"
+                    className="flex items-center justify-between rounded-xl border border-[#ededed] bg-[#fbfbfb] p-3 text-xs transition-colors hover:border-[#d4d4d4]"
                   >
                     <div>
-                      <p className="font-semibold uppercase tracking-[0.04em] text-[#1C231A]">
-                        {item.village_name}
-                      </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#5C635A] tabular-nums">
+                      <p className="font-semibold text-[#262626]">{item.village_name}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-[#666666] tabular-nums">
                         {item.uncommitted_qty.toLocaleString()} {unit} uncommitted • Score{' '}
                         {item.score.toFixed(1)}
                       </p>
@@ -311,42 +364,40 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="border border-[#1C231A]/20 bg-white p-5">
-            <div className="flex items-center justify-between border-b border-[#1C231A]/15 pb-3">
-              <h2 className="font-display text-xl font-medium uppercase leading-none text-[#141310]">
-                Recent Audit Log
-              </h2>
+          <div className="fc-card p-5">
+            <div className="flex items-center justify-between border-b border-[#ededed] pb-3">
+              <h2 className="text-base font-semibold text-[#262626]">Recent Audit Log</h2>
               <Link
                 to="/alerts"
-                className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#1C231A] underline underline-offset-4 hover:text-[#EF2D11]"
+                className="text-xs font-medium text-[#fa5d19] hover:underline"
               >
                 View all
               </Link>
             </div>
             <div className="mt-4 space-y-2">
               {auditLogs.length === 0 ? (
-                <p className="text-xs text-[#5C635A]">No actions recorded yet in this session.</p>
+                <p className="text-xs text-[#666666]">No actions recorded yet in this session.</p>
               ) : (
                 auditLogs.slice(0, 5).map((log) => (
                   <div
                     key={log.id}
-                    className={`flex items-start gap-2.5 border p-2.5 text-xs ${
+                    className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-xs ${
                       log.action === 'shipment_blocked'
-                        ? 'border-[#EF2D11] border-l-4 bg-[#FFF5F3]'
-                        : 'border-[#1C231A]/15 bg-white'
+                        ? 'border-[#eb3424]/40 border-l-4 border-l-[#eb3424] bg-[#eb3424]/5'
+                        : 'border-[#ededed] bg-white'
                     }`}
                   >
                     <ShieldAlert
                       className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                        log.action === 'shipment_blocked' ? 'text-[#EF2D11]' : 'text-[#1C231A]'
+                        log.action === 'shipment_blocked' ? 'text-[#eb3424]' : 'text-[#fa5d19]'
                       }`}
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-[11px] font-semibold text-[#1C231A]">
+                      <p className="font-mono text-[11px] font-semibold text-[#262626]">
                         {log.action}
                       </p>
-                      <p className="truncate text-[11px] text-[#5C635A]">
+                      <p className="truncate text-[11px] text-[#666666]">
                         {log.reference_type} #{log.reference_id} •{' '}
                         {new Date(log.created_at).toLocaleTimeString()}
                       </p>

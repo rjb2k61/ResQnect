@@ -1,6 +1,19 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { ArrowDown, ArrowRight, ArrowUpRight, KeyRound, ShieldCheck } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle2,
+  Cpu,
+  Flame,
+  KeyRound,
+  Lock,
+  Radio,
+  ShieldCheck,
+  Sparkles,
+  Truck,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLiveClock } from '../hooks/useLiveClock';
 import {
@@ -11,121 +24,126 @@ import {
 import { DEMO_PERSONAS } from '../lib/demoStore';
 import { isDemoMode } from '../lib/supabase';
 import { ErrorAlert } from '../components/ui/ErrorAlert';
+import { ReliefGlobe3D, type GlobeMode } from '../components/three/ReliefGlobe3D';
 
-interface PillarData {
-  word: string;
-  index: string;
-  tag: string;
-  description: string;
-  bg: string;
-  titleColor: string;
-  textColor: string;
-  topClass: string;
+interface ModePreview {
+  id: GlobeMode;
+  label: string;
+  endpoint: string;
+  statusTag: string;
+  summary: string;
+  jsonSnippet: string;
 }
 
-const PILLARS: PillarData[] = [
+const MODE_PREVIEWS: ModePreview[] = [
   {
-    word: 'Equity',
+    id: 'allocate',
+    label: 'Allocate',
+    endpoint: 'POST /allocate · CP-SAT Equity Solver',
+    statusTag: '[ 200 OK · 42 ms ]',
+    summary: 'Two-stage fairness optimization across flood-isolated villages.',
+    jsonSnippet: `{
+  "solver": "or-tools-cp-sat",
+  "fairness_floor": "84.6%",
+  "routes": [
+    { "from": "NGO Alpha", "to": "Majuli East", "qty": 420, "eta_min": 38 },
+    { "from": "NGO Bravo", "to": "Dhemaji North", "qty": 310, "eta_min": 51 }
+  ],
+  "duplicate_risk": 0
+}`,
+  },
+  {
+    id: 'forecast',
+    label: 'ML Forecast',
+    endpoint: 'POST /ml/predict · ASDMA + Open-Meteo',
+    statusTag: '[ UNVERIFIED ML ESTIMATE ]',
+    summary: 'Predicts blackout village needs when cell towers go down.',
+    jsonSnippet: `{
+  "dataset": "CivicDataLab IDEA-FRM 2022",
+  "rain_7d_mm": 180.0,
+  "predicted_severity": 0.78,
+  "road_cutoff_prob": 0.69,
+  "predicted_demand": { "food": 640, "water": 1920, "medical": 54 }
+}`,
+  },
+  {
+    id: 'redistribute',
+    label: 'Redistribute',
+    endpoint: 'POST /redistribute · Surplus Transfer',
+    statusTag: '[ ZERO-PURCHASE FLOW ]',
+    summary: 'Moves verified village surpluses before new procurement delays.',
+    jsonSnippet: `{
+  "surplus_hub": "Jorhat Central",
+  "deficit_target": "Lakhimpur South",
+  "transfer_qty": 185,
+  "distance_km": 24.4,
+  "status": "approved"
+}`,
+  },
+  {
+    id: 'verify',
+    label: 'Verify',
+    endpoint: 'POST /shipments/verify · Atomic RPC Lock',
+    statusTag: '[ ATOMIC LOCKED ]',
+    summary: 'Locks inventory at reservation and requires rep confirmation.',
+    jsonSnippet: `{
+  "shipment_id": "SHP-2026-084",
+  "lock_state": "atomic_reserved",
+  "verified_by": "village_rep",
+  "duplicates_prevented": 3
+}`,
+  },
+];
+
+const ENGINE_TABS = [
+  {
+    id: 'cpsat',
     index: '01',
-    tag: 'Two-stage CP-SAT',
+    title: 'Two-Stage CP-SAT Fairness',
+    tag: 'OR-Tools Optimization',
     description:
-      'Maximizes the worst-off village coverage floor first, then balances urgency, road access, and transport distance across every flood zone.',
-    bg: '#4A5536',
-    titleColor: '#A6C0DA',
-    textColor: '#EBECDA',
-    topClass: 'lg:top-[86px]',
+      'Maximizes the worst-off village coverage floor first, then minimizes transport cost and urgency gaps across accessible roads.',
+    metric: '100% deterministic · < 50 ms',
+    code: 'model.Maximize(min_coverage_floor) -> minimize(distance_penalty)',
   },
   {
-    word: 'Clarity',
+    id: 'atomic',
     index: '02',
-    tag: 'Live Telemetry',
+    title: 'Atomic Reservation Locks',
+    tag: 'PostgreSQL RPC',
     description:
-      'Unifies village demand, local stock, and incoming NGO shipments into a single real-time ledger across every participating control room.',
-    bg: '#EF2D11',
-    titleColor: '#EBECDA',
-    textColor: '#FFFFFF',
-    topClass: 'lg:top-[142px]',
+      'Every dispatch runs inside a transactional database RPC so two NGOs can never double-book the same village demand.',
+    metric: '0 duplicate shipments',
+    code: 'BEGIN; SELECT ... FOR UPDATE; INSERT INTO shipments ...; COMMIT;',
   },
   {
-    word: 'Integrity',
+    id: 'ml',
     index: '03',
-    tag: 'Atomic Locks',
+    title: 'Blackout ML Demand Predictor',
+    tag: 'ASDMA 2022 + Open-Meteo',
     description:
-      'Prevents duplicate or over-committed deliveries at reservation time and gates final stock verification to authorized village representatives.',
-    bg: '#694102',
-    titleColor: '#AEE76E',
-    textColor: '#EBECDA',
-    topClass: 'lg:top-[198px]',
+      'When cell towers fail and village reps cannot submit SOS updates, scikit-learn models estimate impact from 7-day rainfall.',
+    metric: '35 Assam districts trained',
+    code: 'predict_village_impact(village, rain_7d_mm) -> UNVERIFIED ESTIMATE',
   },
   {
-    word: 'Velocity',
+    id: 'surplus',
     index: '04',
-    tag: 'Zero-Purchase Flow',
+    title: 'Surplus Redistribution',
+    tag: 'Village-to-Village',
     description:
-      'Detects verified village surpluses and orchestrates rapid village-to-village transfers before new procurement bottlenecks occur.',
-    bg: '#FFC6EF',
-    titleColor: '#1C231A',
-    textColor: '#1C231A',
-    topClass: 'lg:top-[254px]',
+      'Detects verified oversupply in neighboring relief camps and routes transfers directly to critical deficit zones.',
+    metric: 'Zero new procurement wait',
+    code: 'surplus_qty > safety_buffer -> propose_transfer(from, to, qty)',
   },
 ];
 
-const FLOATING_CHIPS = [
-  { label: 'EQUITY', bg: '#4A5536', color: '#A6C0DA', left: '9%', top: '20%', dx: 48, dy: -56 },
-  { label: 'CLARITY', bg: '#EF2D11', color: '#EBECDA', left: '70%', top: '17%', dx: -64, dy: 44 },
-  { label: 'RELIEF', bg: '#AEE76E', color: '#1C231A', left: '22%', top: '54%', dx: 84, dy: 34 },
-  { label: 'ATOMIC LOCK', bg: '#890143', color: '#FFFFFF', left: '53%', top: '43%', dx: -42, dy: -66 },
-  { label: 'SURPLUS', bg: '#A6C0DA', color: '#1C231A', left: '74%', top: '65%', dx: -76, dy: -38 },
-  { label: 'VELOCITY', bg: '#FFC6EF', color: '#1C231A', left: '13%', top: '76%', dx: 64, dy: -46 },
-  { label: 'LIVE SYNC', bg: '#F7B519', color: '#1C231A', left: '46%', top: '76%', dx: 40, dy: 42 },
+const TELEMETRY_ROWS = [
+  { module: 'OR-Tools CP-SAT', op: 'Fairness Solve', latency: '42 ms', status: '200 OK' },
+  { module: 'Supabase RPC', op: 'Atomic Reserve', latency: '19 ms', status: 'LOCKED' },
+  { module: 'Open-Meteo API', op: '7-Day Rain Sync', latency: '118 ms', status: 'LIVE' },
+  { module: 'Flood ML Model', op: 'Blackout Infer', latency: '14 ms', status: 'READY' },
 ];
-
-const PERSONA_HOVER_CLASSES = [
-  'hover:bg-[#AEE76E] hover:text-[#1C231A]',
-  'hover:bg-[#A6C0DA] hover:text-[#1C231A]',
-  'hover:bg-[#FFC6EF] hover:text-[#1C231A]',
-  'hover:bg-[#F7B519] hover:text-[#1C231A]',
-  'hover:bg-[#EF2D11] hover:text-[#FFFFFF]',
-  'hover:bg-[#EBECDA] hover:text-[#1C231A]',
-];
-
-function PillarCard({ pillar }: { pillar: PillarData }) {
-  const cardRef = useRef<HTMLElement>(null);
-  useScrollProgressVar(cardRef, { mode: 'viewport', cssVar: '--shrink' });
-
-  return (
-    <article
-      ref={cardRef}
-      style={{ backgroundColor: pillar.bg }}
-      className={`lg:sticky ${pillar.topClass} flex min-h-[250px] flex-col justify-between border border-[#1C231A]/15 p-6 transition-shadow sm:p-10 lg:min-h-[290px] lg:flex-row lg:items-end`}
-    >
-      <div>
-        <span
-          style={{ color: pillar.textColor }}
-          className="mb-3 block font-mono text-xs uppercase tracking-[0.16em] opacity-85"
-        >
-          {pillar.index} / {pillar.tag}
-        </span>
-        <h3
-          style={{
-            color: pillar.titleColor,
-            transform: 'scale(calc(1 - var(--shrink, 0) * 0.2))',
-            transformOrigin: 'left top',
-          }}
-          className="font-display text-[clamp(52px,8vw,116px)] font-medium leading-[0.86] tracking-[-0.02em] will-change-transform"
-        >
-          {pillar.word}
-        </h3>
-      </div>
-      <p
-        style={{ color: pillar.textColor }}
-        className="mt-6 max-w-md text-sm leading-relaxed lg:mt-0 lg:text-base"
-      >
-        {pillar.description}
-      </p>
-    </article>
-  );
-}
 
 export function LoginPage() {
   const { profile, authError, isLiveMode, signIn, signInPersona } = useAuth();
@@ -135,22 +153,23 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [personaBusy, setPersonaBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const errorRef = useRef<HTMLDivElement>(null);
+  const [activeMode, setActiveMode] = useState<GlobeMode>('allocate');
+  const [activeEngineTab, setActiveEngineTab] = useState(0);
 
+  const errorRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  const heroRunwayRef = useRef<HTMLElement>(null);
-  const cordsRunwayRef = useRef<HTMLElement>(null);
-  const footerRef = useRef<HTMLElement>(null);
+  const orangeBandRef = useRef<HTMLElement>(null);
 
   usePageScrollProgressVar(pageRef);
-  useScrollProgressVar(heroRunwayRef, { mode: 'pinned', cssVar: '--p' });
-  useScrollProgressVar(cordsRunwayRef, { mode: 'pinned', cssVar: '--p' });
-  useScrollProgressVar(footerRef, { mode: 'viewport', cssVar: '--p' });
+  useScrollProgressVar(orangeBandRef, { mode: 'viewport', cssVar: '--band-p' });
   useRevealObserver(pageRef);
 
   if (profile) {
     return <Navigate to="/" replace />;
   }
+
+  const currentPreview = MODE_PREVIEWS.find((m) => m.id === activeMode) ?? MODE_PREVIEWS[0];
+  const currentEngine = ENGINE_TABS[activeEngineTab] ?? ENGINE_TABS[0];
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -191,443 +210,558 @@ export function LoginPage() {
   }
 
   return (
-    <div ref={pageRef} className="min-h-screen bg-white text-[#1C231A] overflow-x-clip">
-      {/* Varsity-style sticky 3-zone top bar + scroll progress indicator */}
-      <header className="sticky top-0 z-40 h-[70px] border-b border-[#1C231A]/15 bg-white/95 px-5 backdrop-blur sm:px-8">
-        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4">
-          <div className="hidden text-xs leading-tight text-[#1C231A] sm:block">
-            <span className="block font-medium">{dateLabel}</span>
-            <span className="font-mono text-[11px] text-[#5C635A] tabular-nums">{timeLabel}</span>
+    <div ref={pageRef} id="top" className="min-h-screen bg-[#f9f9f9] text-[#262626] overflow-x-clip">
+      {/* Scroll progress hairline */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 left-0 z-50 h-[2px] w-full origin-left bg-[#fa5d19]"
+        style={{ transform: 'scaleX(var(--page-p, 0))' }}
+      />
+
+      {/* Sticky Firecrawl-style Top Navbar */}
+      <header className="sticky top-0 z-40 border-b border-[#ededed] bg-[#f9f9f9]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <a href="#top" className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fa5d19] text-white shadow-sm">
+              <Flame className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="text-base font-semibold tracking-tight text-[#262626]">ResQnect</span>
+            <span className="hidden rounded-md border border-[#e6e6e6] bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-[#666666] sm:inline-block">
+              v2.4
+            </span>
+          </a>
+
+          <nav className="hidden items-center gap-6 text-sm font-medium text-[#666666] md:flex">
+            <a href="#engine" className="transition-colors hover:text-[#262626]">
+              Architecture
+            </a>
+            <a href="#network-3d" className="transition-colors hover:text-[#262626]">
+              3D Network
+            </a>
+            <a href="#blackout-ml" className="transition-colors hover:text-[#262626]">
+              ML Blackout
+            </a>
+            <a href="#performance" className="transition-colors hover:text-[#262626]">
+              Telemetry
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2.5">
+            <div className="hidden items-center gap-2 rounded-lg border border-[#e6e6e6] bg-white px-2.5 py-1 font-mono text-[11px] text-[#666666] lg:flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#42c366]" />
+              <span>{dateLabel}</span>
+              <span className="text-[#262626] tabular-nums">{timeLabel}</span>
+            </div>
+            <a
+              href="#operator-access"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#fa5d19] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-all duration-75 hover:bg-[#e54f0f] active:scale-[0.98]"
+            >
+              <span>Sign in</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
           </div>
-
-          <a
-            href="#top"
-            className="font-display text-2xl font-semibold tracking-[0.06em] text-[#1C231A] sm:text-3xl"
-          >
-            RESQNECT
-          </a>
-
-          <a
-            href="#access"
-            className="group inline-flex items-center gap-2 bg-[#AEE76E] px-4 py-2.5 text-xs font-medium uppercase tracking-[0.12em] text-[#1C231A] transition-colors hover:bg-[#1C231A] hover:text-white"
-          >
-            <span>Operator Login</span>
-            <ArrowRight className="arrow-shift h-3.5 w-3.5" aria-hidden="true" />
-          </a>
         </div>
-        <div
-          aria-hidden="true"
-          style={{
-            transform: 'scaleX(var(--page-p, 0))',
-            transformOrigin: 'left center',
-          }}
-          className="absolute right-0 bottom-0 left-0 h-[2px] bg-[#AEE76E]"
-        />
       </header>
 
-      {/* 1. Scroll-Pinned Hero Zoom & Paper Reveal Runway */}
-      <section
-        id="top"
-        ref={heroRunwayRef}
-        className="relative h-[205vh] bg-white"
-      >
-        <div className="sticky top-[70px] h-[calc(100vh-70px)] overflow-hidden bg-white">
-          {/* Underlying White Paper Reveal Layer (revealed as dark stage zooms and clears) */}
-          <div className="absolute inset-0 flex flex-col justify-between bg-white px-5 py-10 sm:px-8 lg:py-14">
-            <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between border-b border-[#1C231A]/15 pb-4 text-[11px] font-medium uppercase tracking-[0.14em] text-[#5C635A]">
-              <span>We coordinate early</span>
-              <span>Morigaon District Telemetry</span>
+      {/* Architectural Hero Section */}
+      <section className="blueprint-grid relative border-b border-[#ededed] pt-12 pb-16 sm:pt-16 sm:pb-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          {/* Corner Monospace Telemetry Tags */}
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#666666]">
+            <div className="flex items-center gap-2">
+              <span className="rounded border border-[#e6e6e6] bg-white px-2 py-0.5 text-[#262626]">
+                [ 200 OK ]
+              </span>
+              <span className="rounded border border-[#e6e6e6] bg-white px-2 py-0.5">
+                [ CP-SAT ]
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded border border-[#e6e6e6] bg-white px-2 py-0.5">
+                [ .JSON ]
+              </span>
+              <span className="rounded border border-[#fa5d19]/30 bg-[#fa5d19]/10 px-2 py-0.5 text-[#fa5d19]">
+                [ ML-READY ]
+              </span>
+            </div>
+          </div>
+
+          {/* Centered Hero Stack */}
+          <div className="mx-auto max-w-3xl text-center">
+            <a
+              href="#blackout-ml"
+              className="inline-flex items-center gap-2 rounded-full border border-[#e6e6e6] bg-white px-3.5 py-1 text-xs font-medium text-[#262626] shadow-xs transition-colors hover:border-[#fa5d19]/40"
+            >
+              <span className="rounded-full bg-[#fa5d19]/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#fa5d19]">
+                NEW
+              </span>
+              <span>Assam Flood ML Predictor + Live Open-Meteo</span>
+              <ArrowRight className="h-3 w-3 text-[#666666]" aria-hidden="true" />
+            </a>
+
+            <h1 className="mt-6 text-4xl font-semibold tracking-[-0.03em] text-[#262626] sm:text-6xl sm:leading-[1.05]">
+              Coordinate relief to make every response{' '}
+              <span className="text-[#fa5d19]">faster</span>
+            </h1>
+
+            <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[#666666] sm:text-lg">
+              Unify village SOS demand, NGO inventory, and blackout ML forecasts on one live
+              coordination grid.{' '}
+              <span className="rounded-md bg-black/[0.04] px-2 py-0.5 font-mono text-xs text-[#262626]">
+                Zero duplicate dispatches.
+              </span>
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <a
+                href="#operator-access"
+                className="inline-flex items-center gap-2 rounded-[10px] bg-[#fa5d19] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-75 hover:bg-[#e54f0f] active:scale-[0.98]"
+              >
+                <span>Launch Command Console</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+              <button
+                type="button"
+                onClick={() => void handlePersonaClick(DEMO_PERSONAS[0].email)}
+                disabled={personaBusy !== null}
+                className="inline-flex items-center gap-2 rounded-[10px] border border-[#e6e6e6] bg-white px-5 py-2.5 text-sm font-medium text-[#262626] transition-all duration-75 hover:bg-black/[0.03] active:scale-[0.98] disabled:opacity-60"
+              >
+                <Sparkles className="h-4 w-4 text-[#fa5d19]" aria-hidden="true" />
+                <span>
+                  {personaBusy === DEMO_PERSONAS[0].email
+                    ? 'Entering Console…'
+                    : 'Instant Government Demo'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Firecrawl-style Floating Interactive Hero Card with 3D Globe */}
+          <div
+            id="network-3d"
+            className="mx-auto mt-12 max-w-6xl rounded-2xl border border-[#e6e6e6] bg-white p-3 shadow-[0_18px_50px_rgba(38,38,38,0.07)] sm:p-4"
+          >
+            {/* Top Endpoint Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ededed] bg-[#f9f9f9] px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5 font-mono text-xs text-[#262626]">
+                <Radio className="h-4 w-4 text-[#fa5d19]" aria-hidden="true" />
+                <span className="font-medium">{currentPreview.endpoint}</span>
+              </div>
+              <span className="rounded-md border border-[#fa5d19]/30 bg-[#fa5d19]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#fa5d19]">
+                {currentPreview.statusTag}
+              </span>
             </div>
 
-            <div
-              style={{
-                opacity: 'max(0, min(1, (var(--p, 0) - 0.34) / 0.45))',
-                transform:
-                  'translate3d(0, calc((1 - max(0, min(1, (var(--p, 0) - 0.34) / 0.55))) * 56px), 0)',
-              }}
-              className="mx-auto w-full max-w-[1440px] will-change-transform"
-            >
-              <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-[#5C635A]">
-                01 / Operational Thesis
-              </p>
-              <h2 className="font-display text-[clamp(38px,6vw,96px)] font-medium uppercase leading-[0.9] tracking-[0.01em] text-[#141310]">
-                Relief needs more
-                <br />
-                than supplies.
+            {/* Mode Switcher Toolbar */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#ededed] pb-3">
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#f9f9f9] p-1">
+                {MODE_PREVIEWS.map((mode) => {
+                  const active = mode.id === activeMode;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setActiveMode(mode.id)}
+                      className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all duration-75 ${
+                        active
+                          ? 'bg-white text-[#262626] shadow-xs ring-1 ring-[#e6e6e6]'
+                          : 'text-[#666666] hover:text-[#262626]'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-[#666666]">
+                <span>{currentPreview.summary}</span>
+                <a
+                  href="#operator-access"
+                  aria-label="Open operator access"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fa5d19] text-white transition-transform hover:scale-105"
+                >
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            {/* Split Preview: Interactive 3D Globe Left + Live JSON Output Right */}
+            <div className="mt-3 grid gap-4 lg:grid-cols-12">
+              <div className="rounded-xl border border-[#ededed] bg-[#fbfbfb] p-3 lg:col-span-7">
+                <div className="mb-2 flex items-center justify-between px-1 font-mono text-[11px] text-[#666666]">
+                  <span>3D_RELIEF_TOPOLOGY // ASSAM_CORRIDOR</span>
+                  <span className="text-[#fa5d19]">LIVE ARCS</span>
+                </div>
+                <ReliefGlobe3D heightClass="h-[290px] sm:h-[340px]" activeMode={activeMode} />
+              </div>
+
+              <div className="flex flex-col justify-between rounded-xl border border-[#ededed] bg-[#161616] p-4 text-[#f5f5f5] lg:col-span-5">
+                <div>
+                  <div className="flex items-center justify-between border-b border-white/10 pb-2.5 font-mono text-[11px]">
+                    <span className="text-[#a3a3a3]">response.json</span>
+                    <span className="rounded bg-[#fa5d19]/20 px-2 py-0.5 text-[#fa5d19]">
+                      [ .JSON ]
+                    </span>
+                  </div>
+                  <pre className="mt-3 overflow-x-auto font-mono text-xs leading-relaxed text-[#e5e5e5]">
+                    <code>{currentPreview.jsonSnippet}</code>
+                  </pre>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 font-mono text-[11px] text-[#a3a3a3]">
+                  <span className="inline-flex items-center gap-1.5 text-[#42c366]">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Telemetry Verified
+                  </span>
+                  <span>OR-Tools + FastAPI</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* [ 01 / 04 ] · CORE ENGINE (Split Tab + Scroll Reveal) */}
+      <section id="engine" className="border-b border-[#ededed] bg-[#f9f9f9] py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div data-reveal="" className="mb-10 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 border-l-2 border-[#fa5d19] pl-3 font-mono text-xs uppercase tracking-[0.14em] text-[#666666]">
+                <span>[ 01 / 04 ] · CORE ENGINE</span>
+              </div>
+              <h2 className="mt-3 text-3xl font-semibold tracking-tight text-[#262626] sm:text-4xl">
+                Built for high-stakes <span className="text-[#fa5d19]">coordination</span>
               </h2>
             </div>
-
-            <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between border-t border-[#1C231A]/15 pt-4 text-[11px] font-medium uppercase tracking-[0.14em] text-[#1C231A]">
-              <span>And stay accountable</span>
-              <span className="font-mono text-[#5C635A]">SCROLL STAGE 01</span>
-            </div>
+            <p className="max-w-md text-sm text-[#666666]">
+              Every dispatch, transfer, and forecast is deterministic, auditable, and protected
+              against duplicate allocation.
+            </p>
           </div>
 
-          {/* Dark #0C0C0C Hero Overlay with 3x2 white hairline grid */}
-          <div
-            style={{
-              transform: 'scale(calc(1 + var(--p, 0) * 0.16))',
-              opacity: 'calc(1 - max(0, min(1, (var(--p, 0) - 0.08) / 0.52)))',
-            }}
-            className="absolute inset-0 bg-[#0C0C0C] text-white will-change-transform"
-          >
-            {/* Subtle topographic coordinate SVG backdrop */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 1440 760"
-              preserveAspectRatio="xMidYMid slice"
-              className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
-            >
-              <g fill="none" stroke="#FFFFFF" strokeWidth="0.7">
-                <path d="M-80 620 C 260 520, 420 260, 820 320 C 1140 370, 1280 180, 1540 120" />
-                <path d="M-80 540 C 240 440, 470 210, 860 260 C 1180 300, 1320 130, 1540 70" />
-                <path d="M-80 700 C 310 590, 480 340, 880 390 C 1160 430, 1310 260, 1540 210" />
-                <circle cx="960" cy="290" r="140" strokeDasharray="4 6" />
-                <circle cx="960" cy="290" r="240" strokeDasharray="2 8" />
-                <circle cx="420" cy="480" r="110" strokeDasharray="3 5" />
-              </g>
-            </svg>
-
-            {/* 3x2 structural grid */}
-            <div className="relative mx-auto grid h-full max-w-[1440px] grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-3 md:grid-rows-2">
-              <div className="flex items-start justify-between border-b border-white/25 p-6 md:border-r">
-                <a
-                  href="#mission"
-                  className="group inline-flex items-center gap-2 text-[13px] font-light uppercase tracking-[0.12em] text-white hover:text-[#AEE76E]"
-                >
-                  <span>Mission</span>
-                  <ArrowRight className="arrow-shift h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-                <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-white/55">
-                  26.21°N 92.37°E
-                </span>
-              </div>
-
-              <div className="flex items-start justify-between border-b border-white/25 p-6 md:border-r">
-                <a
-                  href="#pillars"
-                  className="group inline-flex items-center gap-2 text-[13px] font-light uppercase tracking-[0.12em] text-white hover:text-[#AEE76E]"
-                >
-                  <span>Pillars</span>
-                  <ArrowRight className="arrow-shift h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-                <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-white/55">
-                  CP-SAT Engine
-                </span>
-              </div>
-
-              <div className="flex items-start justify-between border-b border-white/25 p-6">
-                <a
-                  href="#access"
-                  className="group inline-flex items-center gap-2 text-[13px] font-light uppercase tracking-[0.12em] text-white hover:text-[#AEE76E]"
-                >
-                  <span>Operator Access</span>
-                  <ArrowRight className="arrow-shift h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-                <span className="bg-[#AEE76E] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#1C231A]">
-                  {isLiveMode ? 'Live Sync' : 'Demo Ready'}
-                </span>
-              </div>
-
-              <div className="flex flex-col justify-end border-b border-white/25 p-6 md:col-span-2 md:border-b-0 md:border-r md:p-10">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#AEE76E]">
-                    Disaster Relief Coordination Platform
-                  </p>
-                  <span
-                    style={{ opacity: 'calc(1 - min(1, var(--p, 0) * 6))' }}
-                    className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-white/65"
-                  >
-                    Scroll to explore <ArrowDown className="h-3 w-3" aria-hidden="true" />
-                  </span>
-                </div>
-                <h1 className="font-display text-[clamp(42px,6.8vw,108px)] font-medium uppercase leading-[0.9] tracking-[0.005em] text-white">
-                  Right resources.
-                  <br />
-                  Right place.
-                  <br />
-                  Right time.
-                </h1>
-              </div>
-
-              <div className="flex flex-col justify-between p-6 md:p-10">
-                <p className="max-w-xs text-sm leading-relaxed text-white/80">
-                  Centralized relief visibility connecting NGOs, government control rooms, and
-                  village representatives to prevent duplicate deliveries and allocate supplies
-                  equitably.
-                </p>
-
-                <div className="mt-6 space-y-4">
-                  <div className="space-y-2 border-t border-white/20 pt-4 text-xs text-white/75">
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="h-4 w-4 shrink-0 text-[#AEE76E]" aria-hidden="true" />
-                      <span>Atomic duplicate-delivery prevention</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <KeyRound className="h-4 w-4 shrink-0 text-[#A6C0DA]" aria-hidden="true" />
-                      <span>Role-gated confirmations and live sync</span>
-                    </div>
-                  </div>
-
-                  <a
-                    href="#access"
-                    className="group flex w-full items-center justify-between bg-[#AEE76E] px-5 py-4 text-xs font-semibold uppercase tracking-[0.12em] text-[#1C231A] transition-colors hover:bg-white"
-                  >
-                    <span>Enter Command Console</span>
-                    <ArrowUpRight className="arrow-shift h-4 w-4" aria-hidden="true" />
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Kinetic Striped Cords & Floating Telemetry Chips Stage */}
-      <section
-        ref={cordsRunwayRef}
-        aria-label="Kinetic coordination threads"
-        className="relative h-[175vh] border-y border-[#1C231A]/15 bg-white"
-      >
-        <div className="sticky top-[70px] h-[calc(100vh-70px)] overflow-hidden bg-white hairline-grid">
-          <div className="mx-auto flex h-full max-w-[1440px] flex-col justify-between px-5 py-8 sm:px-8">
-            <div className="relative z-10 flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.14em] text-[#5C635A]">
-              <span>Kinetic Coordination Mesh</span>
-              <span className="font-mono">04 LIVE THREADS</span>
-            </div>
-
-            <div className="relative z-10 flex items-center justify-between border-t border-[#1C231A]/15 pt-4 text-[11px] font-medium uppercase tracking-[0.14em] text-[#1C231A]">
-              <span>Connecting NGOs, Control Rooms &amp; Villages</span>
-              <span className="font-mono text-[#5C635A]">SCROLL STAGE 02</span>
-            </div>
-          </div>
-
-          {/* 4 Diagonal-Striped SVG Cords drawn downward on scroll */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 1440 800"
-            preserveAspectRatio="none"
-            className="pointer-events-none absolute inset-0 h-full w-full"
-          >
-            <defs>
-              <pattern
-                id="cord-stripe-sky"
-                width="16"
-                height="16"
-                patternTransform="rotate(45 0 0)"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect width="8" height="16" fill="#A6C0DA" />
-                <rect x="8" width="8" height="16" fill="#1C231A" />
-              </pattern>
-              <pattern
-                id="cord-stripe-olive"
-                width="16"
-                height="16"
-                patternTransform="rotate(-45 0 0)"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect width="8" height="16" fill="#4A5536" />
-                <rect x="8" width="8" height="16" fill="#141310" />
-              </pattern>
-              <pattern
-                id="cord-stripe-vermilion"
-                width="16"
-                height="16"
-                patternTransform="rotate(45 0 0)"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect width="8" height="16" fill="#EF2D11" />
-                <rect x="8" width="8" height="16" fill="#141310" />
-              </pattern>
-              <pattern
-                id="cord-stripe-lime"
-                width="16"
-                height="16"
-                patternTransform="rotate(-45 0 0)"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect width="8" height="16" fill="#AEE76E" />
-                <rect x="8" width="8" height="16" fill="#1C231A" />
-              </pattern>
-            </defs>
-
-            <path
-              d="M 240 -20 C 120 220, 420 440, 290 820"
-              fill="none"
-              stroke="url(#cord-stripe-sky)"
-              strokeWidth="18"
-              pathLength="1000"
-              strokeDasharray="1000"
-              style={{
-                strokeDashoffset: 'calc(1000 * (1 - max(0, min(1, var(--p, 0) * 1.15))))',
-              }}
-            />
-            <path
-              d="M 540 -20 C 680 210, 410 470, 580 820"
-              fill="none"
-              stroke="url(#cord-stripe-olive)"
-              strokeWidth="18"
-              pathLength="1000"
-              strokeDasharray="1000"
-              style={{
-                strokeDashoffset: 'calc(1000 * (1 - max(0, min(1, (var(--p, 0) - 0.05) * 1.2))))',
-              }}
-            />
-            <path
-              d="M 880 -20 C 740 240, 1020 460, 860 820"
-              fill="none"
-              stroke="url(#cord-stripe-vermilion)"
-              strokeWidth="18"
-              pathLength="1000"
-              strokeDasharray="1000"
-              style={{
-                strokeDashoffset: 'calc(1000 * (1 - max(0, min(1, (var(--p, 0) - 0.1) * 1.25))))',
-              }}
-            />
-            <path
-              d="M 1180 -20 C 1310 210, 1050 470, 1210 820"
-              fill="none"
-              stroke="url(#cord-stripe-lime)"
-              strokeWidth="18"
-              pathLength="1000"
-              strokeDasharray="1000"
-              style={{
-                strokeDashoffset: 'calc(1000 * (1 - max(0, min(1, (var(--p, 0) - 0.15) * 1.3))))',
-              }}
-            />
-          </svg>
-
-          {/* 7 Floating Color-Blocked Keyword Chips */}
-          {FLOATING_CHIPS.map((chip) => (
-            <div
-              key={chip.label}
-              style={{
-                backgroundColor: chip.bg,
-                color: chip.color,
-                left: chip.left,
-                top: chip.top,
-                transform: `translate3d(calc(var(--p, 0) * ${chip.dx}px), calc(var(--p, 0) * ${chip.dy}px), 0)`,
-              }}
-              className="pointer-events-none absolute z-20 border border-[#1C231A]/20 px-4 py-2 font-sans text-[13px] font-light uppercase tracking-[0.06em] will-change-transform sm:px-5 sm:py-2.5 sm:text-[15px]"
-            >
-              {chip.label}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 3. Scroll-Revealed Editorial Manifesto Section */}
-      <section
-        id="mission"
-        className="border-b border-[#1C231A]/15 bg-white px-5 py-20 sm:px-8 lg:py-24"
-      >
-        <div className="mx-auto max-w-[1440px]">
-          <div className="grid gap-8 md:grid-cols-2 lg:gap-16">
-            <div data-reveal="" className="space-y-4">
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#5C635A]">
-                01 / The Problem
-              </span>
-              <p className="text-lg leading-relaxed text-[#1C231A]">
-                In the first hours of a flood emergency, uncoordinated NGO dispatches routinely
-                over-serve accessible hubs while isolated villages remain critically short. ResQnect
-                replaces fragmented spreadsheets with an atomic supply ledger.
-              </p>
-            </div>
-            <div
-              data-reveal=""
-              className="reveal-delay-2 flex flex-col justify-between gap-6"
-            >
-              <div className="space-y-4">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#5C635A]">
-                  02 / The Mechanism
-                </span>
-                <p className="text-lg leading-relaxed text-[#5C635A]">
-                  Every shipment reservation checks live uncommitted demand in real time, blocks
-                  excessive commitments automatically, and surfaces underserved alternative villages
-                  with one-click rerouting.
-                </p>
-              </div>
-              <div className="flex items-center justify-between border-t border-[#1C231A]/15 pt-4 text-[11px] font-medium uppercase tracking-[0.14em] text-[#1C231A]">
-                <span>Zero Duplicate Deliveries</span>
-                <span className="font-mono text-[#5C635A]">01 — 04</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Sticky Stacking & Scroll-Scaling Pillars */}
-      <section id="pillars" className="border-b border-[#1C231A]/15 bg-white px-5 py-16 sm:px-8">
-        <div className="mx-auto max-w-[1440px]">
           <div
             data-reveal=""
-            className="mb-10 flex flex-wrap items-end justify-between gap-4"
+            className="reveal-delay-1 grid overflow-hidden rounded-2xl border border-[#e6e6e6] bg-white lg:grid-cols-12"
           >
-            <h2 className="font-display text-[clamp(30px,4vw,60px)] font-medium uppercase leading-[0.94] text-[#141310]">
-              The principles behind ResQnect
-            </h2>
-            <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#5C635A]">
-              Four operational pillars
-            </span>
-          </div>
+            <div className="divide-y divide-[#ededed] border-b border-[#ededed] lg:col-span-5 lg:border-r lg:border-b-0">
+              {ENGINE_TABS.map((tab, idx) => {
+                const active = idx === activeEngineTab;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setActiveEngineTab(idx)}
+                    className={`w-full border-l-2 p-5 text-left transition-colors ${
+                      active
+                        ? 'border-l-[#fa5d19] bg-[#fa5d19]/[0.08]'
+                        : 'border-l-transparent bg-white hover:bg-[#f9f9f9]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-mono text-[11px] text-[#666666]">
+                      <span>
+                        {tab.index} · {tab.tag}
+                      </span>
+                      {active && <span className="text-[#fa5d19]">ACTIVE</span>}
+                    </div>
+                    <h3 className="mt-1.5 text-base font-semibold text-[#262626]">{tab.title}</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[#666666]">{tab.description}</p>
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="space-y-4">
-            {PILLARS.map((pillar) => (
-              <PillarCard key={pillar.word} pillar={pillar} />
-            ))}
+            <div className="flex flex-col justify-between bg-[#fbfbfb] p-6 sm:p-8 lg:col-span-7">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fa5d19]/30 bg-[#fa5d19]/10 px-3 py-1 font-mono text-[11px] font-medium text-[#fa5d19]">
+                  <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                  {currentEngine.tag}
+                </span>
+                <h3 className="mt-4 text-2xl font-semibold tracking-tight text-[#262626]">
+                  {currentEngine.title}
+                </h3>
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#666666]">
+                  {currentEngine.description}
+                </p>
+
+                <div className="mt-6 rounded-xl border border-[#e6e6e6] bg-[#161616] p-4 font-mono text-xs text-[#f5f5f5]">
+                  <div className="mb-2 text-[10px] uppercase tracking-widest text-[#888888]">
+                    Execution Pipeline
+                  </div>
+                  <code className="text-[#fa5d19]">{currentEngine.code}</code>
+                </div>
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#ededed] pt-4">
+                <span className="font-mono text-xs font-medium text-[#262626]">
+                  Benchmark: <span className="text-[#fa5d19]">{currentEngine.metric}</span>
+                </span>
+                <a
+                  href="#operator-access"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#fa5d19] hover:underline"
+                >
+                  <span>Test in Command Console</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 5. Operator Sign In & Portfolio-Style Persona Directory */}
-      <section id="access" className="bg-white px-5 py-20 sm:px-8">
-        <div className="mx-auto max-w-[1440px]">
-          <div data-reveal="" className="mb-12 text-center">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#5C635A]">
-              {isLiveMode
-                ? isDemoMode
-                  ? 'Live Supabase Auth — Sign In or Select a Demo Persona'
-                  : 'Live Supabase Auth — Verified Operator Access'
-                : 'Standalone Demo Mode — Select a Persona or Sign In'}
-            </p>
-            <h2 className="mt-3 font-display text-[clamp(34px,4.5vw,68px)] font-medium uppercase leading-[0.92] text-[#141310]">
-              Operator Command Access
+      {/* [ 02 / 04 ] · BLACKOUT ML FORECAST (Full-Bleed Firecrawl Orange Accent Anchor) */}
+      <section
+        id="blackout-ml"
+        ref={orangeBandRef}
+        className="relative overflow-hidden border-b border-[#e54f0f] bg-[#fa5d19] py-16 text-white sm:py-20"
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div
+            data-reveal=""
+            className="grid items-center gap-8 lg:grid-cols-12"
+            style={{
+              transform: 'translate3d(0, calc((1 - var(--band-p, 1)) * 18px), 0)',
+            }}
+          >
+            <div className="lg:col-span-7">
+              <div className="inline-flex items-center gap-2 border-l-2 border-white/80 pl-3 font-mono text-xs uppercase tracking-[0.14em] text-white/90">
+                <span>[ 02 / 04 ] · BLACKOUT ML FORECAST</span>
+              </div>
+              <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl sm:leading-[1.08]">
+                Zero internet? Predict village demand before SOS arrives.
+              </h2>
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/90 sm:text-base">
+                Trained on real <strong>CivicDataLab ASDMA (2022)</strong> flood impact records
+                across 35 Assam districts and live <strong>Open-Meteo</strong> 7-day rainfall.
+                Every prediction is clearly flagged{' '}
+                <code className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-xs">
+                  UNVERIFIED ML ESTIMATE
+                </code>{' '}
+                and requires Government approval before dispatch.
+              </p>
+
+              <div className="mt-6 flex flex-wrap gap-2">
+                {[
+                  '1,132 District-Day Rows',
+                  'Road Cutoff Probability',
+                  'Food · Water · Shelter · Medical',
+                  'Human-in-the-Loop RPC',
+                ].map((pill) => (
+                  <span
+                    key={pill}
+                    className="rounded-full border border-white/25 bg-white/15 px-3 py-1 font-mono text-xs text-white backdrop-blur-xs"
+                  >
+                    {pill}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/25 bg-white/10 p-6 backdrop-blur-sm lg:col-span-5">
+              <div className="font-mono text-xs uppercase tracking-widest text-white/80">
+                Live Storm Scenario Ready
+              </div>
+              <div className="mt-3 text-4xl font-semibold tabular-nums">35 Districts</div>
+              <p className="mt-2 text-xs leading-relaxed text-white/85">
+                Simulate 0–300 mm rainfall in the Smart Allocation → Blackout Forecast (ML) tab and
+                apply approved estimates in one click.
+              </p>
+              <a
+                href="#operator-access"
+                className="mt-6 inline-flex items-center gap-2 rounded-[10px] bg-white px-5 py-2.5 text-sm font-semibold text-[#262626] shadow-sm transition-transform hover:scale-[1.02]"
+              >
+                <span>Open ML Forecast Demo</span>
+                <ArrowRight className="h-4 w-4 text-[#fa5d19]" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* [ 03 / 04 ] · BUILT FOR PERFORMANCE (2-Column Hairline Bento) */}
+      <section id="performance" className="border-b border-[#ededed] bg-[#f9f9f9] py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div data-reveal="" className="mb-10">
+            <div className="inline-flex items-center gap-2 border-l-2 border-[#fa5d19] pl-3 font-mono text-xs uppercase tracking-[0.14em] text-[#666666]">
+              <span>[ 03 / 04 ] · BUILT FOR PERFORMANCE</span>
+            </div>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-[#262626] sm:text-4xl">
+              Sub-second logistics <span className="text-[#fa5d19]">telemetry</span>
+            </h2>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* Left Bento: Fulfillment Bar Chart */}
+            <div data-reveal="" className="fc-card reveal-delay-1 p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#666666]">
+                    Fairness Coverage Benchmark
+                  </span>
+                  <h3 className="mt-1 text-lg font-semibold text-[#262626]">
+                    ResQnect CP-SAT vs Manual Dispatch
+                  </h3>
+                </div>
+                <Activity className="h-5 w-5 text-[#fa5d19]" aria-hidden="true" />
+              </div>
+
+              <div className="mt-6 space-y-4">
+                {[
+                  { label: 'ResQnect Two-Stage CP-SAT', pct: 96, accent: true },
+                  { label: 'Surplus-First Redistribution', pct: 88, accent: false },
+                  { label: 'Manual Spreadsheet Triage', pct: 54, accent: false },
+                ].map((bar) => (
+                  <div key={bar.label}>
+                    <div className="mb-1.5 flex items-center justify-between text-xs">
+                      <span className="font-medium text-[#262626]">{bar.label}</span>
+                      <span className="font-mono font-semibold tabular-nums text-[#262626]">
+                        {bar.pct}%
+                      </span>
+                    </div>
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-[#f0f0f0]">
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ${
+                          bar.accent ? 'bg-[#fa5d19]' : 'bg-[#262626]/25'
+                        }`}
+                        style={{ width: `${bar.pct}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Right Bento: Monospace Latency Ledger */}
+            <div data-reveal="" className="fc-card reveal-delay-2 p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#666666]">
+                    Runtime Module Ledger
+                  </span>
+                  <h3 className="mt-1 text-lg font-semibold text-[#262626]">
+                    Production Pipeline Health
+                  </h3>
+                </div>
+                <Truck className="h-5 w-5 text-[#fa5d19]" aria-hidden="true" />
+              </div>
+
+              <div className="mt-5 overflow-hidden rounded-lg border border-[#ededed]">
+                <table className="w-full text-left font-mono text-xs">
+                  <thead className="border-b border-[#ededed] bg-[#f9f9f9] text-[10px] uppercase text-[#666666]">
+                    <tr>
+                      <th className="px-3 py-2">Module</th>
+                      <th className="px-3 py-2">Operation</th>
+                      <th className="px-3 py-2 text-right">Latency</th>
+                      <th className="px-3 py-2 text-right">State</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ededed] bg-white">
+                    {TELEMETRY_ROWS.map((row) => (
+                      <tr key={row.module}>
+                        <td className="px-3 py-2.5 font-medium text-[#262626]">{row.module}</td>
+                        <td className="px-3 py-2.5 text-[#666666]">{row.op}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-[#262626]">
+                          {row.latency}
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <span className="rounded bg-[#fa5d19]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#fa5d19]">
+                            {row.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* [ 04 / 04 ] · OPERATOR ACCESS */}
+      <section id="operator-access" className="bg-[#f9f9f9] py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div data-reveal="" className="mb-10">
+            <div className="inline-flex items-center gap-2 border-l-2 border-[#fa5d19] pl-3 font-mono text-xs uppercase tracking-[0.14em] text-[#666666]">
+              <span>[ 04 / 04 ] · OPERATOR ACCESS</span>
+            </div>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-[#262626] sm:text-4xl">
+              Enter the <span className="text-[#fa5d19]">command console</span>
             </h2>
           </div>
 
           <div
-            className={`grid border border-[#1C231A]/20 ${
-              isDemoMode ? 'lg:grid-cols-12' : 'mx-auto max-w-xl'
-            }`}
+            data-reveal=""
+            className="grid overflow-hidden rounded-2xl border border-[#e6e6e6] bg-white shadow-sm lg:grid-cols-12"
           >
-            {/* Left: Sign-in form */}
-            <div
-              data-reveal=""
-              className={`bg-white p-6 sm:p-10 ${
-                isDemoMode
-                  ? 'border-b border-[#1C231A]/20 lg:col-span-5 lg:border-b-0 lg:border-r'
-                  : ''
-              }`}
-            >
-              <h3 className="font-display text-2xl font-medium uppercase text-[#141310]">
-                Operator Sign In
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-[#5C635A]">
-                {isLiveMode
-                  ? 'Sign in with your verified ResQnect operator credentials.'
-                  : 'Running on local in-memory seed data. Enter a *.demo email or pick an operator row.'}
+            {/* Left: One-Click Demo Personas */}
+            <div className="border-b border-[#ededed] bg-[#fbfbfb] p-6 sm:p-8 lg:col-span-7 lg:border-r lg:border-b-0">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-[#262626]">
+                  Quick Role Access (Hackathon Demo)
+                </h3>
+                <span className="rounded-full border border-[#e6e6e6] bg-white px-2.5 py-0.5 font-mono text-[10px] text-[#666666]">
+                  {isDemoMode ? 'DEMO MODE' : 'LIVE SUPABASE'}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#666666]">
+                Click any verified operator persona to inspect role-gated workflows immediately.
               </p>
 
-              <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
-                <ErrorAlert ref={errorRef} title="Sign-in issue" message={error ?? authError} />
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {DEMO_PERSONAS.map((persona) => {
+                  const busy = personaBusy === persona.email;
+                  return (
+                    <button
+                      key={persona.email}
+                      type="button"
+                      disabled={personaBusy !== null}
+                      onClick={() => void handlePersonaClick(persona.email)}
+                      className="group flex flex-col justify-between rounded-xl border border-[#e6e6e6] bg-white p-4 text-left transition-all hover:border-[#fa5d19]/50 hover:shadow-sm disabled:opacity-60"
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="rounded-md bg-[#fa5d19]/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#fa5d19]">
+                          {persona.profile.role.replace('_', ' ')}
+                        </span>
+                        <ArrowUpRight
+                          className="arrow-shift h-4 w-4 text-[#666666] group-hover:text-[#fa5d19]"
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <div className="mt-3">
+                        <div className="text-sm font-semibold text-[#262626]">
+                          {persona.profile.full_name}
+                        </div>
+                        <div className="mt-0.5 font-mono text-[11px] text-[#666666]">
+                          {busy ? 'Signing in…' : persona.email}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
+            {/* Right: Email / Password Form */}
+            <div className="p-6 sm:p-8 lg:col-span-5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#262626]">
+                <Lock className="h-4 w-4 text-[#fa5d19]" aria-hidden="true" />
+                <span>Operator Credentials</span>
+              </div>
+
+              <div className="mt-4">
+                <ErrorAlert ref={errorRef} title="Sign-in failed" message={error ?? authError} />
+              </div>
+
+              <form onSubmit={handleSubmit} className="mt-4 space-y-4">
                 <div>
                   <label
                     htmlFor="login-email"
-                    className="block text-[11px] font-medium uppercase tracking-[0.12em] text-[#1C231A]"
+                    className="mb-1.5 block text-xs font-medium text-[#262626]"
                   >
-                    Email
+                    Operator Email
                   </label>
                   <input
                     id="login-email"
@@ -635,179 +769,60 @@ export function LoginPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="operator@resqnect.demo"
-                    className="mt-2 w-full border border-[#1C231A]/30 bg-white px-3.5 py-2.5 text-sm text-[#1C231A] placeholder:text-[#5C635A]/60 focus:border-[#1C231A] focus:outline-none"
+                    placeholder="gov@resqnect.demo"
+                    className="w-full rounded-lg border border-[#e6e6e6] bg-[#f9f9f9] px-3 py-2 text-sm text-[#262626] focus:border-[#fa5d19] focus:bg-white focus:outline-none"
                   />
                 </div>
 
-                {isLiveMode && (
-                  <div>
-                    <label
-                      htmlFor="login-password"
-                      className="block text-[11px] font-medium uppercase tracking-[0.12em] text-[#1C231A]"
-                    >
-                      Password
-                    </label>
+                <div>
+                  <label
+                    htmlFor="login-password"
+                    className="mb-1.5 block text-xs font-medium text-[#262626]"
+                  >
+                    Password {!isLiveMode && <span className="text-[#666666]">(optional in demo)</span>}
+                  </label>
+                  <div className="relative">
+                    <KeyRound
+                      className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#666666]"
+                      aria-hidden="true"
+                    />
                     <input
                       id="login-password"
                       type="password"
                       autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter operator password"
-                      className="mt-2 w-full border border-[#1C231A]/30 bg-white px-3.5 py-2.5 text-sm text-[#1C231A] placeholder:text-[#5C635A]/60 focus:border-[#1C231A] focus:outline-none"
+                      placeholder={isLiveMode ? 'Enter operator password' : 'Any or blank in demo'}
+                      className="w-full rounded-lg border border-[#e6e6e6] bg-[#f9f9f9] py-2 pr-3 pl-9 text-sm text-[#262626] focus:border-[#fa5d19] focus:bg-white focus:outline-none"
                     />
                   </div>
-                )}
+                </div>
 
                 <button
                   type="submit"
-                  disabled={submitting || personaBusy !== null}
-                  className="group flex w-full items-center justify-between bg-[#AEE76E] px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#1C231A] transition-colors hover:bg-[#1C231A] hover:text-white disabled:opacity-60"
+                  disabled={submitting}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-[10px] bg-[#fa5d19] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-75 hover:bg-[#e54f0f] active:scale-[0.98] disabled:opacity-60"
                 >
-                  <span>{submitting ? 'Signing in…' : 'Enter Command Session'}</span>
-                  <ArrowRight className="arrow-shift h-4 w-4" aria-hidden="true" />
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  <span>{submitting ? 'Authenticating…' : 'Sign in to ResQnect'}</span>
                 </button>
               </form>
             </div>
-
-            {/* Right: Varsity Portfolio-style hover rows for preview personas */}
-            {isDemoMode && (
-              <div data-reveal="" className="reveal-delay-2 bg-white lg:col-span-7">
-                <div className="flex items-center justify-between border-b border-[#1C231A]/20 bg-[#EBECDA]/45 px-6 py-4">
-                  <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#1C231A]">
-                    One-click operator personas
-                  </span>
-                  <span className="font-mono text-[11px] text-[#5C635A]">06 ROLES</span>
-                </div>
-
-                <div className="divide-y divide-[#1C231A]/15">
-                  {DEMO_PERSONAS.slice(0, 6).map((p, idx) => (
-                    <button
-                      key={p.email}
-                      type="button"
-                      disabled={submitting || personaBusy !== null}
-                      onClick={() => void handlePersonaClick(p.email)}
-                      className={`group flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors disabled:opacity-60 ${
-                        PERSONA_HOVER_CLASSES[idx % PERSONA_HOVER_CLASSES.length]
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <span className="block text-sm font-semibold uppercase tracking-[0.06em]">
-                          {p.profile.full_name}
-                        </span>
-                        <span className="mt-0.5 block font-mono text-[11px] opacity-75">
-                          {personaBusy === p.email ? 'Authenticating…' : p.email}
-                        </span>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-4">
-                        <span className="border border-current/30 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em]">
-                          {p.profile.role}
-                        </span>
-                        <ArrowUpRight className="arrow-shift h-4 w-4" aria-hidden="true" />
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </section>
 
-      {/* Signature Lime Feature Band */}
-      <section className="border-y border-[#1C231A]/20 bg-[#AEE76E] px-5 py-16 text-[#1C231A] sm:px-8">
-        <div className="mx-auto max-w-[1440px]">
-          <h3
-            data-reveal=""
-            className="mx-auto max-w-3xl text-center font-display text-[clamp(28px,3.6vw,52px)] font-medium uppercase leading-[0.95] text-[#1C231A]"
-          >
-            Built for live disaster coordination in Morigaon, Assam
-          </h3>
-
-          <div className="mt-12 grid border-t border-[#1C231A]/25 pt-8 sm:grid-cols-3 sm:gap-8">
-            <a
-              data-reveal=""
-              href="#access"
-              className="reveal-delay-1 group block border-b border-[#1C231A]/20 pb-6 sm:border-b-0 sm:pb-0"
-            >
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-[0.12em]">
-                <span>Atomic Locks</span>
-                <ArrowUpRight className="arrow-shift h-4 w-4" aria-hidden="true" />
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-[#18271B]">
-                Server-side RPC guards prevent two NGOs from double-allocating the same village
-                shortage.
-              </p>
-            </a>
-
-            <a
-              data-reveal=""
-              href="#access"
-              className="reveal-delay-2 group block border-b border-[#1C231A]/20 pb-6 sm:border-b-0 sm:pb-0"
-            >
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-[0.12em]">
-                <span>CP-SAT Solver</span>
-                <ArrowUpRight className="arrow-shift h-4 w-4" aria-hidden="true" />
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-[#18271B]">
-                Equity-first mathematical optimization raises the minimum coverage floor across all
-                villages.
-              </p>
-            </a>
-
-            <a data-reveal="" href="#access" className="reveal-delay-3 group block">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-[0.12em]">
-                <span>Live Telemetry</span>
-                <ArrowUpRight className="arrow-shift h-4 w-4" aria-hidden="true" />
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-[#18271B]">
-                Real-time Leaflet flood map, Recharts demand analytics, and full immutable audit log.
-              </p>
-            </a>
+      {/* Firecrawl-style Hairline Footer */}
+      <footer className="border-t border-[#ededed] bg-white py-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-[#666666] sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <span className="font-semibold text-[#262626]">© 2026 ResQnect</span>
+            <span className="text-[#d4d4d4]">|</span>
+            <span className="font-mono">FastAPI · OR-Tools · Supabase · scikit-learn</span>
           </div>
-        </div>
-      </section>
-
-      {/* 6. Varsity Editorial Footer with Clip-Path Wordmark Scroll Reveal */}
-      <footer ref={footerRef} className="bg-white px-5 pt-12 pb-8 text-[#1C231A] sm:px-8">
-        <div className="mx-auto max-w-[1440px]">
-          <div className="flex flex-wrap justify-between gap-8 text-xs font-medium uppercase tracking-[0.12em]">
-            <div className="flex flex-col gap-2">
-              <a href="#mission" className="hover:underline">
-                Mission
-              </a>
-              <a href="#pillars" className="hover:underline">
-                Pillars
-              </a>
-              <a href="#access" className="hover:underline">
-                Operator Access
-              </a>
-            </div>
-            <div className="flex flex-col gap-2 text-right">
-              <span>Morigaon Scenario</span>
-              <span className="text-[#5C635A]">
-                {isLiveMode ? 'Supabase + FastAPI Live' : 'Standalone Frontend Demo'}
-              </span>
-            </div>
-          </div>
-
-          <div className="my-10 overflow-hidden border-y border-[#1C231A]/15 py-4 text-center">
-            <p
-              style={{
-                clipPath: 'inset(calc((1 - var(--p, 1)) * 100%) 0 0 0)',
-                transform: 'translate3d(0, calc((1 - var(--p, 1)) * 28px), 0)',
-              }}
-              className="font-display text-[clamp(56px,15vw,210px)] font-medium uppercase leading-[0.82] tracking-[-0.03em] text-[#1C231A] will-change-transform"
-            >
-              RESQNECT
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 text-[11px] uppercase tracking-[0.12em] text-[#5C635A]">
-            <span>Disaster Relief Coordination Console</span>
-            <span>Atomic Duplicate-Delivery Prevention</span>
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#ededed] bg-[#f9f9f9] px-3 py-1 font-mono text-[11px] text-[#262626]">
+            <span className="h-2 w-2 rounded-full bg-[#42c366]" />
+            <span>All systems normal</span>
           </div>
         </div>
       </footer>

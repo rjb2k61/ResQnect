@@ -18,62 +18,62 @@ const VARIANT_CONFIG: Record<
 > = {
   critical: {
     label: 'Critical',
-    classes: 'border-[#EF2D11] bg-[#EF2D11] text-[#EBECDA]',
+    classes: 'border-[#eb3424]/30 bg-[#eb3424]/10 text-[#eb3424]',
     Icon: AlertOctagon,
   },
   high: {
     label: 'High',
-    classes: 'border-[#1C231A]/25 bg-[#F7B519] text-[#1C231A]',
+    classes: 'border-[#fa5d19]/35 bg-[#fa5d19]/10 text-[#fa5d19]',
     Icon: AlertTriangle,
   },
   moderate: {
     label: 'Moderate',
-    classes: 'border-[#1C231A]/25 bg-[#EBECDA] text-[#1C231A]',
+    classes: 'border-[#e6e6e6] bg-[#f9f9f9] text-[#262626]',
     Icon: Info,
   },
   incoming: {
     label: 'Incoming',
-    classes: 'border-[#1C231A]/20 bg-[#A6C0DA] text-[#1C231A]',
+    classes: 'border-[#2a6dfb]/30 bg-[#2a6dfb]/10 text-[#2a6dfb]',
     Icon: Truck,
   },
   sufficient: {
     label: 'Sufficient',
-    classes: 'border-[#1C231A]/20 bg-[#AEE76E] text-[#1C231A]',
+    classes: 'border-[#42c366]/35 bg-[#42c366]/12 text-[#1d7236]',
     Icon: CheckCircle2,
   },
   reserved: {
     label: 'Reserved',
-    classes: 'border-[#1C231A]/20 bg-[#A6C0DA] text-[#1C231A]',
+    classes: 'border-[#2a6dfb]/30 bg-[#2a6dfb]/10 text-[#2a6dfb]',
     Icon: Clock,
   },
   dispatched: {
     label: 'Dispatched',
-    classes: 'border-[#1C231A]/20 bg-[#FFC6EF] text-[#1C231A]',
+    classes: 'border-[#fa5d19]/35 bg-[#fa5d19]/10 text-[#fa5d19]',
     Icon: Truck,
   },
   verified: {
     label: 'Verified',
-    classes: 'border-[#1C231A]/20 bg-[#AEE76E] text-[#1C231A]',
+    classes: 'border-[#42c366]/35 bg-[#42c366]/12 text-[#1d7236]',
     Icon: CheckCircle2,
   },
   cancelled: {
     label: 'Cancelled',
-    classes: 'border-[#1C231A]/25 bg-white text-[#5C635A]',
+    classes: 'border-[#e6e6e6] bg-white text-[#666666]',
     Icon: XCircle,
   },
   proposed: {
     label: 'Proposed',
-    classes: 'border-[#1C231A]/30 bg-[#EBECDA] text-[#1C231A]',
+    classes: 'border-[#ecb730]/40 bg-[#ecb730]/15 text-[#7a5a05]',
     Icon: ShieldAlert,
   },
   approved: {
     label: 'Approved',
-    classes: 'border-[#1C231A]/20 bg-[#A6C0DA] text-[#1C231A]',
+    classes: 'border-[#2a6dfb]/30 bg-[#2a6dfb]/10 text-[#2a6dfb]',
     Icon: Truck,
   },
   confirmed: {
     label: 'Confirmed',
-    classes: 'border-[#1C231A]/20 bg-[#AEE76E] text-[#1C231A]',
+    classes: 'border-[#42c366]/35 bg-[#42c366]/12 text-[#1d7236]',
     Icon: CheckCircle2,
   },
 };
@@ -89,7 +89,7 @@ export function StatusBadge({
   const Icon = cfg.Icon;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 border px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] whitespace-nowrap ${cfg.classes} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] whitespace-nowrap ${cfg.classes} ${className}`}
     >
       <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
       <span>{cfg.label}</span>
