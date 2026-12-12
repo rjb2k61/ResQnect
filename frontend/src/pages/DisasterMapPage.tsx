@@ -8,10 +8,10 @@ import { StatusBadge } from '../components/ui/StatusBadge';
 import type { DisastersFeed, PriorityBand, RouteResult, WeatherReport } from '../types/db';
 
 const LEGEND_ITEMS: { band: PriorityBand; label: string; dotClass: string }[] = [
-  { band: 'critical', label: 'Critical (>=75)', dotClass: 'bg-[#EF2D11]' },
-  { band: 'high', label: 'High / Moderate', dotClass: 'bg-[#F7B519]' },
-  { band: 'incoming', label: 'Incoming Covered', dotClass: 'bg-[#A6C0DA]' },
-  { band: 'sufficient', label: 'Sufficient', dotClass: 'bg-[#AEE76E]' },
+  { band: 'critical', label: 'Critical (>=75)', dotClass: 'bg-[#eb3424]' },
+  { band: 'high', label: 'High / Moderate', dotClass: 'bg-[#fa5d19]' },
+  { band: 'incoming', label: 'Incoming Covered', dotClass: 'bg-[#2a6dfb]' },
+  { band: 'sufficient', label: 'Sufficient', dotClass: 'bg-[#42c366]' },
 ];
 
 export function DisasterMapPage() {
@@ -90,29 +90,29 @@ export function DisasterMapPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border border-[#1C231A]/20 bg-white px-4 py-3 text-xs">
+      <div className="fc-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-5">
           {LEGEND_ITEMS.map((item) => (
             <span
               key={item.band}
-              className="inline-flex items-center gap-2 font-medium uppercase tracking-[0.06em] text-[#1C231A]"
+              className="inline-flex items-center gap-2 font-medium text-[#262626]"
             >
               <span
-                className={`h-3 w-3 border border-[#1C231A]/30 ${item.dotClass}`}
+                className={`h-3 w-3 rounded-full border border-black/15 ${item.dotClass}`}
                 aria-hidden="true"
               />
               {item.label}
             </span>
           ))}
-          <span className="inline-flex items-center gap-2 font-medium uppercase tracking-[0.06em] text-[#1C231A]">
+          <span className="inline-flex items-center gap-2 font-medium text-[#262626]">
             <span
-              className="h-3 w-3 border-2 border-[#AEE76E] bg-[#1C231A]"
+              className="h-3 w-3 rounded-sm border-2 border-[#fa5d19] bg-[#262626]"
               aria-hidden="true"
             />
             NGO Supply Depot
           </span>
         </div>
-        <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#5C635A]">
+        <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#666666]">
           Morigaon, Assam flood coordinates
         </span>
       </div>

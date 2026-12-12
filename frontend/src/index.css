@@ -158,6 +158,35 @@ button:hover .arrow-shift {
   color: #262626 !important;
 }
 
+.leaflet-div-icon.resq-3d-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+@keyframes resq-pulse-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.75);
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.1);
+    opacity: 0;
+  }
+}
+
+.resq-pulse-ring {
+  animation: resq-pulse-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.map-3d-horizon {
+  background: linear-gradient(
+    to bottom,
+    rgba(249, 249, 249, 0.92) 0%,
+    rgba(249, 249, 249, 0.35) 14%,
+    transparent 32%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-reveal] {
     opacity: 1 !important;
