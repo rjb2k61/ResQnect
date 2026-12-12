@@ -10,12 +10,10 @@ import { NgoPortalPage } from './pages/NgoPortalPage';
 import { AllocationPage } from './pages/AllocationPage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
 import { AlertsPage } from './pages/AlertsPage';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 
 const DisasterMapPage = lazy(() =>
   import('./pages/DisasterMapPage').then((m) => ({ default: m.DisasterMapPage })),
-);
-const AnalyticsPage = lazy(() =>
-  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 );
 
 function RouteFallback() {
@@ -102,9 +100,7 @@ export default function App() {
               path="/analytics"
               element={
                 <ProtectedLayout>
-                  <Suspense fallback={<RouteFallback />}>
-                    <AnalyticsPage />
-                  </Suspense>
+                  <AnalyticsPage />
                 </ProtectedLayout>
               }
             />
